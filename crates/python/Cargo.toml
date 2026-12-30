@@ -1,0 +1,13 @@
+[package]
+name = "aerolib-python"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "aerolib"
+crate-type = ["cdylib"]
+
+[dependencies]
+aerolib-core = { path = "../core" }
+pyo3 = { version = "0.27", features = ["extension-module"] }

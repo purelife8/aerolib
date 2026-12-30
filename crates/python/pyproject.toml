@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "aerolib"
+version = "0.1.0"
+description = "Aerodynamic calculations in Rust"
+requires-python = ">=3.10"
+
+[tool.maturin]
+module-name = "aerolib"
+bindings = "pyo3"
