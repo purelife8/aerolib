@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+/// Default specific heat ratio for the calorically perfect air model.
+pub const DEFAULT_GAMMA: f64 = 1.4;
+
 /// The input is outside the model domain, or the result overflows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PressureRatioError {

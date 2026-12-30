@@ -3,8 +3,11 @@ use pyo3::exceptions::{PyOverflowError, PyValueError};
 use pyo3::prelude::*;
 
 /// Total-to-static pressure ratio for isentropic perfect-gas flow.
+/// Gamma defaults to 1.4 when omitted or None.
 #[pyfunction]
-fn pressure_ratio(mach: f64, gamma: f64) -> PyResult<f64> {
+#[pyo3(signature = (mach, gamma=None))]
+fn pressure_ratio(mach: f64, gamma: Option<f64>) -> PyResult<f64> {
+    let gamma = gamma.unwrap_or(isentropic::DEFAULT_GAMMA);
     isentropic::pressure_ratio(mach, gamma).map_err(|err| match err {
         isentropic::PressureRatioError::NonFiniteResult => {
             PyOverflowError::new_err(err.to_string())

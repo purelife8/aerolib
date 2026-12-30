@@ -12,7 +12,10 @@ calorically perfect gas undergoing isentropic deceleration:
 ```
 
 For Mach 0.8 and gamma 1.4, the expected result is **1.524340009559**.
-The core function is implemented once and shared by all adapters.
+The core function is implemented once and shared by all adapters. Python, Excel,
+and JavaScript use 1.4 (the calorically perfect air model) when gamma is omitted.
+An explicit gamma is always validated, even if it is zero. The Rust core retains
+its explicit two-argument signature and exposes the shared `DEFAULT_GAMMA` constant.
 
 | Crate | Purpose |
 | --- | --- |
@@ -40,13 +43,17 @@ virtual environment or conda environment:
 python -m pip install maturin
 cd crates/python
 maturin develop --release
-python -c "import aerolib; print(aerolib.pressure_ratio(0.8, 1.4))"
+python -c "import aerolib; print(aerolib.pressure_ratio(0.8))"
 python tests/smoke.py
 ```
 
 To build a wheel instead of installing into the development environment,
 run `maturin build --release` in the same directory. Install the generated wheel
 from `target/wheels` using pip.
+
+Both `pressure_ratio(0.8)` and `pressure_ratio(0.8, gamma=1.4)` return the
+same value. `gamma=None` also uses the default. Other specific heat ratios are
+supported by passing them explicitly.
 
 Invalid Mach/gamma values raise `ValueError`; a non-finite result raises
 `OverflowError`.
@@ -71,14 +78,19 @@ native add-in. Follow your organization's policies for loading trusted add-ins.
 In a cell enter:
 
 ```excel
+=AEROLIB.PRESSURE_RATIO(0.8)
 =AEROLIB.PRESSURE_RATIO(0.8,1.4)
+=AEROLIB.PRESSURE_RATIO(0.8,1.67)
 ```
 
-Expected value: 1.524340009559. Invalid numeric inputs return `#NUM!`.
+The first two formulas return 1.524340009559. The third uses the specified
+value 1.67. The second argument is optional; explicitly invalid numeric inputs
+(such as 0 or 1 for gamma) return `#NUM!`.
 
 This initial adapter supports scalar numeric arguments only. An actual Excel
 session is necessary to verify function registration and recalculation; the
-Windows CI job builds the XLL but does not automate Excel itself.
+Windows CI job builds the XLL and tests the generated XLOPER12 ABI wrapper
+with missing, explicit, and invalid gamma arguments, but does not automate Excel itself.
 
 ## WASM (browser)
 
@@ -93,7 +105,9 @@ python -m http.server 8000
 ```
 
 Open http://localhost:8000 in a browser. The HTML demo executes the compiled
-Rust function locally in the browser, not on the HTTP server.
+Rust function locally in the browser, not on the HTTP server. Leave the gamma
+field empty to use 1.4. JavaScript may call `pressure_ratio(0.8)` or
+`pressure_ratio(0.8, 1.4)`.
 
 For a Node.js smoke test:
 

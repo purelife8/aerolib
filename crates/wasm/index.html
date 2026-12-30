@@ -19,7 +19,7 @@
   <h1>等エントロピー流れの全圧比</h1>
   <p>p₀/p = [1 + (γ − 1)M²/2]^(γ/(γ − 1))</p>
   <label>マッハ数 M <input id="mach" type="number" min="0" step="0.1" value="0.8" disabled></label>
-  <label>比熱比 γ <input id="gamma" type="number" min="1.001" step="0.01" value="1.4" disabled></label>
+  <label>比熱比 γ（省略時: 1.4） <input id="gamma" type="number" min="1.001" step="any" placeholder="1.4" disabled></label>
   <div>全圧 / 静圧</div>
   <output id="result" aria-live="polite">—</output>
   <p id="status" role="status">WASMを読み込み中…</p>
@@ -34,7 +34,8 @@
     await init();
     function calculate() {
       try {
-        result.textContent = pressure_ratio(mach.valueAsNumber, gamma.valueAsNumber).toPrecision(12);
+        const ratio = gamma.value === "" && !gamma.validity.badInput ? undefined : gamma.valueAsNumber;
+        result.textContent = pressure_ratio(mach.valueAsNumber, ratio).toPrecision(12);
         status.textContent = "";
       } catch (err) {
         result.textContent = "—";

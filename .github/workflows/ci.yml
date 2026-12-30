@@ -46,6 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable
+      - run: cargo test -p aerolib-excel --target x86_64-pc-windows-msvc
       - run: cargo build --release -p aerolib-excel --target x86_64-pc-windows-msvc
       - run: Copy-Item target/x86_64-pc-windows-msvc/release/aerolib_excel.dll target/x86_64-pc-windows-msvc/release/aerolib.xll
       - uses: actions/upload-artifact@v4
