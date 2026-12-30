@@ -6,7 +6,9 @@ use pyo3::prelude::*;
 #[pyfunction]
 fn pressure_ratio(mach: f64, gamma: f64) -> PyResult<f64> {
     isentropic::pressure_ratio(mach, gamma).map_err(|err| match err {
-        isentropic::PressureRatioError::NonFiniteResult => PyOverflowError::new_err(err.to_string()),
+        isentropic::PressureRatioError::NonFiniteResult => {
+            PyOverflowError::new_err(err.to_string())
+        }
         _ => PyValueError::new_err(err.to_string()),
     })
 }
