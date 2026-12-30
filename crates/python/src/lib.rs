@@ -36,7 +36,10 @@ fn scalar_batch(
     let options = Options {
         gamma: gamma.unwrap_or(defaults.gamma),
         gas_constant: gas_constant.unwrap_or(defaults.gas_constant),
-        branch: branch.map(str::parse).transpose().map_err(|e| py_error(e, None))?,
+        branch: branch
+            .map(str::parse)
+            .transpose()
+            .map_err(|e| py_error(e, None))?,
         unit: unit.parse().map_err(|e| py_error(e, None))?,
         altitude_type: altitude_type.parse().map_err(|e| py_error(e, None))?,
         length,
@@ -44,7 +47,9 @@ fn scalar_batch(
     if queries.len() % op.arity() != 0 {
         return Err(PyValueError::new_err("invalid query dimensions"));
     }
-    queries.chunks_exact(op.arity()).enumerate()
+    queries
+        .chunks_exact(op.arity())
+        .enumerate()
         .map(|(i, q)| op.evaluate(q, options).map_err(|e| py_error(e, Some(i))))
         .collect()
 }
@@ -79,22 +84,32 @@ impl PyInterpolator {
     }
 
     fn evaluate(&self, queries: Vec<f64>) -> PyResult<Vec<f64>> {
-        queries.into_iter().enumerate()
-            .map(|(i,q)| self.inner.evaluate(q).map_err(|e| py_error(e, Some(i))))
+        queries
+            .into_iter()
+            .enumerate()
+            .map(|(i, q)| self.inner.evaluate(q).map_err(|e| py_error(e, Some(i))))
             .collect()
     }
 }
 
 #[pyfunction]
-fn grid_batch(points: Vec<f64>, axes: Vec<Vec<f64>>, values: Vec<f64>, extrapolation: &str) -> PyResult<Vec<f64>> {
+fn grid_batch(
+    points: Vec<f64>,
+    axes: Vec<Vec<f64>>,
+    values: Vec<f64>,
+    extrapolation: &str,
+) -> PyResult<Vec<f64>> {
     let axes: Vec<_> = axes.iter().map(Vec::as_slice).collect();
     let extrapolation = extrapolation.parse().map_err(|e| py_error(e, None))?;
-    let grid = GridInterpolator::new(&axes, &values, extrapolation).map_err(|e| py_error(e, None))?;
+    let grid =
+        GridInterpolator::new(&axes, &values, extrapolation).map_err(|e| py_error(e, None))?;
     if points.len() % axes.len() != 0 {
         return Err(PyValueError::new_err("invalid query dimensions"));
     }
-    points.chunks_exact(axes.len()).enumerate()
-        .map(|(i,q)| grid.evaluate(q).map_err(|e| py_error(e, Some(i))))
+    points
+        .chunks_exact(axes.len())
+        .enumerate()
+        .map(|(i, q)| grid.evaluate(q).map_err(|e| py_error(e, Some(i))))
         .collect()
 }
 

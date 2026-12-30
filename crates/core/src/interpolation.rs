@@ -52,7 +52,9 @@ fn check_values(values: &[f64]) -> Result<()> {
     if values.iter().all(|x| x.is_finite()) {
         Ok(())
     } else {
-        Err(AeroError::InvalidData("data must contain only finite numbers"))
+        Err(AeroError::InvalidData(
+            "data must contain only finite numbers",
+        ))
     }
 }
 
@@ -128,12 +130,12 @@ fn pchip_derivatives(h: &[f64], m: &[f64]) -> Vec<f64> {
     let n = m.len() + 1;
     let mut d = vec![0.0; n];
     d[0] = pchip_endpoint(h[0], h[1], m[0], m[1]);
-    d[n-1] = pchip_endpoint(h[n-2], h[n-3], m[n-2], m[n-3]);
-    for i in 1..n-1 {
-        if m[i-1] != 0.0 && m[i] != 0.0 && m[i-1].signum() == m[i].signum() {
-            let w1 = 2.0 * h[i] + h[i-1];
-            let w2 = h[i] + 2.0 * h[i-1];
-            d[i] = (w1 + w2) / (w1 / m[i-1] + w2 / m[i]);
+    d[n - 1] = pchip_endpoint(h[n - 2], h[n - 3], m[n - 2], m[n - 3]);
+    for i in 1..n - 1 {
+        if m[i - 1] != 0.0 && m[i] != 0.0 && m[i - 1].signum() == m[i].signum() {
+            let w1 = 2.0 * h[i] + h[i - 1];
+            let w2 = h[i] + 2.0 * h[i - 1];
+            d[i] = (w1 + w2) / (w1 / m[i - 1] + w2 / m[i]);
         }
     }
     d
@@ -145,43 +147,43 @@ fn cubic_derivatives(h: &[f64], m: &[f64]) -> Vec<f64> {
     let n = m.len() + 1;
     let mut second = vec![0.0; n];
     let mut upper = vec![0.0; n];
-    for i in 1..n-1 {
-        let diag = 2.0 * (h[i-1] + h[i]) - h[i-1] * upper[i-1];
+    for i in 1..n - 1 {
+        let diag = 2.0 * (h[i - 1] + h[i]) - h[i - 1] * upper[i - 1];
         upper[i] = h[i] / diag;
-        second[i] = (6.0 * (m[i] - m[i-1]) - h[i-1] * second[i-1]) / diag;
+        second[i] = (6.0 * (m[i] - m[i - 1]) - h[i - 1] * second[i - 1]) / diag;
     }
-    for i in (1..n-1).rev() {
-        second[i] -= upper[i] * second[i+1];
+    for i in (1..n - 1).rev() {
+        second[i] -= upper[i] * second[i + 1];
     }
     let mut d = Vec::with_capacity(n);
-    for i in 0..n-1 {
-        d.push(m[i] - h[i] * (2.0 * second[i] + second[i+1]) / 6.0);
+    for i in 0..n - 1 {
+        d.push(m[i] - h[i] * (2.0 * second[i] + second[i + 1]) / 6.0);
     }
-    d.push(m[n-2] + h[n-2] * (second[n-2] + 2.0 * second[n-1]) / 6.0);
+    d.push(m[n - 2] + h[n - 2] * (second[n - 2] + 2.0 * second[n - 1]) / 6.0);
     d
 }
 
 fn akima_derivatives(m: &[f64], modified: bool) -> Vec<f64> {
     let mut extended = vec![0.0; m.len() + 4];
     let n = m.len() + 1;
-    extended[2..n+1].copy_from_slice(m);
+    extended[2..n + 1].copy_from_slice(m);
     extended[1] = 2.0 * extended[2] - extended[3];
     extended[0] = 2.0 * extended[1] - extended[2];
-    extended[n+1] = 2.0 * extended[n] - extended[n-1];
-    extended[n+2] = 2.0 * extended[n+1] - extended[n];
-    let weight = |a: f64, b: f64| {
-        (a-b).abs() + if modified { 0.5 * (a+b).abs() } else { 0.0 }
-    };
-    (0..n).map(|i| {
-        let w1 = weight(extended[i+3], extended[i+2]);
-        let w2 = weight(extended[i+1], extended[i]);
-        let w = w1 + w2;
-        if w == 0.0 {
-            0.5 * extended[i+1] + 0.5 * extended[i+2]
-        } else {
-            (w1/w) * extended[i+1] + (w2/w) * extended[i+2]
-        }
-    }).collect()
+    extended[n + 1] = 2.0 * extended[n] - extended[n - 1];
+    extended[n + 2] = 2.0 * extended[n + 1] - extended[n];
+    let weight = |a: f64, b: f64| (a - b).abs() + if modified { 0.5 * (a + b).abs() } else { 0.0 };
+    (0..n)
+        .map(|i| {
+            let w1 = weight(extended[i + 3], extended[i + 2]);
+            let w2 = weight(extended[i + 1], extended[i]);
+            let w = w1 + w2;
+            if w == 0.0 {
+                0.5 * extended[i + 1] + 0.5 * extended[i + 2]
+            } else {
+                (w1 / w) * extended[i + 1] + (w2 / w) * extended[i + 2]
+            }
+        })
+        .collect()
 }
 
 /// Prepared one-dimensional interpolator. Data is owned and validated once.
@@ -200,7 +202,9 @@ impl Interpolator1D {
             return Err(AeroError::InvalidData("x and y lengths differ"));
         }
         if method == Method::Nearest && extrapolation == Extrapolation::Linear {
-            return Err(AeroError::InvalidArgument("nearest does not support linear extrapolation"));
+            return Err(AeroError::InvalidArgument(
+                "nearest does not support linear extrapolation",
+            ));
         }
         let minimum = match method {
             Method::Nearest => 1,
@@ -229,7 +233,13 @@ impl Interpolator1D {
         for &d in &derivatives {
             finite(d)?;
         }
-        Ok(Self { x, y, derivatives, method, extrapolation })
+        Ok(Self {
+            x,
+            y,
+            derivatives,
+            method,
+            extrapolation,
+        })
     }
 
     pub fn evaluate(&self, query: f64) -> Result<f64> {
@@ -242,15 +252,15 @@ impl Interpolator1D {
         if x == self.x[i] {
             return Ok(self.y[i]);
         }
-        if x == self.x[i+1] {
-            return Ok(self.y[i+1]);
+        if x == self.x[i + 1] {
+            return Ok(self.y[i + 1]);
         }
-        let h = self.x[i+1] - self.x[i];
+        let h = self.x[i + 1] - self.x[i];
         if self.method == Method::Nearest {
-            return Ok(if x - self.x[i] <= self.x[i+1] - x {
+            return Ok(if x - self.x[i] <= self.x[i + 1] - x {
                 self.y[i]
             } else {
-                self.y[i+1]
+                self.y[i + 1]
             });
         }
         if self.method == Method::Linear {
@@ -259,21 +269,27 @@ impl Interpolator1D {
         if x < self.x[0] {
             return finite(self.y[0] + (x - self.x[0]) * self.derivatives[0]);
         }
-        if x > self.x[n-1] {
-            return finite(self.y[n-1] + (x - self.x[n-1]) * self.derivatives[n-1]);
+        if x > self.x[n - 1] {
+            return finite(self.y[n - 1] + (x - self.x[n - 1]) * self.derivatives[n - 1]);
         }
         let t = (x - self.x[i]) / h;
         let s = 1.0 - t;
         finite(
-            (1.0 + 2.0*t)*s*s*self.y[i]
-                + t*s*s*h*self.derivatives[i]
-                + t*t*(3.0 - 2.0*t)*self.y[i+1]
-                - t*t*s*h*self.derivatives[i+1],
+            (1.0 + 2.0 * t) * s * s * self.y[i]
+                + t * s * s * h * self.derivatives[i]
+                + t * t * (3.0 - 2.0 * t) * self.y[i + 1]
+                - t * t * s * h * self.derivatives[i + 1],
         )
     }
 }
 
-pub fn interp1d(query: f64, x: &[f64], y: &[f64], method: Method, extrapolation: Extrapolation) -> Result<f64> {
+pub fn interp1d(
+    query: f64,
+    x: &[f64],
+    y: &[f64],
+    method: Method,
+    extrapolation: Extrapolation,
+) -> Result<f64> {
     Interpolator1D::new(x, y, method, extrapolation)?.evaluate(query)
 }
 
@@ -299,34 +315,46 @@ impl GridInterpolator {
         let mut reversed = Vec::with_capacity(axes.len());
         for &a in axes {
             strides.push(count);
-            count = count.checked_mul(a.len()).ok_or(AeroError::InvalidData("grid size overflow"))?;
+            count = count
+                .checked_mul(a.len())
+                .ok_or(AeroError::InvalidData("grid size overflow"))?;
             let (a, r) = axis(a, 2)?;
             normalized.push(a);
             reversed.push(r);
         }
         if count != values.len() {
-            return Err(AeroError::InvalidData("value count does not match grid shape"));
+            return Err(AeroError::InvalidData(
+                "value count does not match grid shape",
+            ));
         }
         check_values(values)?;
-        Ok(Self { axes: normalized, reversed, strides, values: values.to_vec(), extrapolation })
+        Ok(Self {
+            axes: normalized,
+            reversed,
+            strides,
+            values: values.to_vec(),
+            extrapolation,
+        })
     }
 
     pub fn evaluate(&self, point: &[f64]) -> Result<f64> {
         let n = self.axes.len();
         if point.len() != n {
-            return Err(AeroError::InvalidArgument("query dimension does not match grid"));
+            return Err(AeroError::InvalidArgument(
+                "query dimension does not match grid",
+            ));
         }
         let mut coordinates = Vec::with_capacity(n);
         for (d, (&x, axis)) in point.iter().zip(&self.axes).enumerate() {
             let x = coordinate(x, axis, self.extrapolation)?;
             let i = interval(axis, x);
-            let t = finite((x-axis[i]) / (axis[i+1]-axis[i]))?;
+            let t = finite((x - axis[i]) / (axis[i + 1] - axis[i]))?;
             let (left, right) = if self.reversed[d] {
-                (axis.len()-1-i, axis.len()-2-i)
+                (axis.len() - 1 - i, axis.len() - 2 - i)
             } else {
-                (i, i+1)
+                (i, i + 1)
             };
-            coordinates.push((left*self.strides[d], right*self.strides[d], t));
+            coordinates.push((left * self.strides[d], right * self.strides[d], t));
         }
         let mut value = 0.0;
         for corner in 0..(1usize << n) {
@@ -334,7 +362,7 @@ impl GridInterpolator {
             let mut index = 0usize;
             for (d, &(left, right, t)) in coordinates.iter().enumerate() {
                 if corner & (1usize << d) == 0 {
-                    weight *= 1.0-t;
+                    weight *= 1.0 - t;
                     index += left;
                 } else {
                     weight *= t;
@@ -352,15 +380,36 @@ impl GridInterpolator {
     }
 }
 
-pub fn interpn(point: &[f64], axes: &[&[f64]], values: &[f64], extrapolation: Extrapolation) -> Result<f64> {
+pub fn interpn(
+    point: &[f64],
+    axes: &[&[f64]],
+    values: &[f64],
+    extrapolation: Extrapolation,
+) -> Result<f64> {
     GridInterpolator::new(axes, values, extrapolation)?.evaluate(point)
 }
 
-pub fn interp2d(x: f64, y: f64, x_data: &[f64], y_data: &[f64], values: &[f64], extrapolation: Extrapolation) -> Result<f64> {
+pub fn interp2d(
+    x: f64,
+    y: f64,
+    x_data: &[f64],
+    y_data: &[f64],
+    values: &[f64],
+    extrapolation: Extrapolation,
+) -> Result<f64> {
     interpn(&[x, y], &[x_data, y_data], values, extrapolation)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn interp3d(x: f64, y: f64, z: f64, x_data: &[f64], y_data: &[f64], z_data: &[f64], values: &[f64], extrapolation: Extrapolation) -> Result<f64> {
+pub fn interp3d(
+    x: f64,
+    y: f64,
+    z: f64,
+    x_data: &[f64],
+    y_data: &[f64],
+    z_data: &[f64],
+    values: &[f64],
+    extrapolation: Extrapolation,
+) -> Result<f64> {
     interpn(&[x, y, z], &[x_data, y_data, z_data], values, extrapolation)
 }

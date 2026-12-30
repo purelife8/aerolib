@@ -54,9 +54,13 @@ use crate::{finite, positive, AeroError, Result as AeroResult};
 impl From<PressureRatioError> for AeroError {
     fn from(error: PressureRatioError) -> Self {
         match error {
-            PressureRatioError::InvalidMach => Self::DomainError("Mach must be finite and non-negative"),
+            PressureRatioError::InvalidMach => {
+                Self::DomainError("Mach must be finite and non-negative")
+            }
             PressureRatioError::InvalidGamma => Self::DomainError("gamma must be finite and > 1"),
-            PressureRatioError::NonFiniteResult => Self::NumericalError("pressure ratio is not finite"),
+            PressureRatioError::NonFiniteResult => {
+                Self::NumericalError("pressure ratio is not finite")
+            }
         }
     }
 }
@@ -73,7 +77,9 @@ fn check_mach(mach: f64) -> AeroResult<()> {
     if mach.is_finite() && mach >= 0.0 {
         Ok(())
     } else {
-        Err(AeroError::DomainError("Mach must be finite and non-negative"))
+        Err(AeroError::DomainError(
+            "Mach must be finite and non-negative",
+        ))
     }
 }
 
@@ -160,7 +166,10 @@ pub fn total_temperature(temperature: f64, mach: f64, gamma: f64) -> AeroResult<
 }
 
 pub fn static_temperature(total_temperature: f64, mach: f64, gamma: f64) -> AeroResult<f64> {
-    positive(total_temperature, "total temperature must be finite and positive")?;
+    positive(
+        total_temperature,
+        "total temperature must be finite and positive",
+    )?;
     finite(total_temperature / temperature_ratio(mach, gamma)?)
 }
 
@@ -192,7 +201,9 @@ pub fn mach_from_temperature_ratio(ratio: f64, gamma: f64) -> AeroResult<f64> {
 pub fn mach_from_dynamic_pressure_ratio(ratio: f64, gamma: f64) -> AeroResult<f64> {
     check_gamma(gamma)?;
     if !ratio.is_finite() || ratio < 0.0 {
-        return Err(AeroError::DomainError("dynamic pressure ratio must be finite and non-negative"));
+        return Err(AeroError::DomainError(
+            "dynamic pressure ratio must be finite and non-negative",
+        ));
     }
     finite((ratio / (gamma * 0.5)).sqrt())
 }
@@ -220,7 +231,11 @@ pub fn mach_from_area_ratio(ratio: f64, branch: MachBranch, gamma: f64) -> AeroR
     if ratio == 1.0 {
         return Ok(1.0);
     }
-    let sign = if branch == MachBranch::Subsonic { -1.0 } else { 1.0 };
+    let sign = if branch == MachBranch::Subsonic {
+        -1.0
+    } else {
+        1.0
+    };
     let mut lo = 0.0;
     let mut hi = 1.0;
     let max = if sign < 0.0 { 744.0 } else { 709.0 };
@@ -228,7 +243,9 @@ pub fn mach_from_area_ratio(ratio: f64, branch: MachBranch, gamma: f64) -> AeroR
         hi = (hi * 2.0).min(max);
     }
     if log_area(sign * hi, gamma) < target {
-        return Err(AeroError::NonConvergence("area ratio has no representable solution"));
+        return Err(AeroError::NonConvergence(
+            "area ratio has no representable solution",
+        ));
     }
     for _ in 0..256 {
         let mid = (lo + hi) * 0.5;
@@ -247,7 +264,9 @@ pub fn mach_from_area_ratio(ratio: f64, branch: MachBranch, gamma: f64) -> AeroR
             hi = mid;
         }
     }
-    Err(AeroError::NonConvergence("area ratio inversion did not converge"))
+    Err(AeroError::NonConvergence(
+        "area ratio inversion did not converge",
+    ))
 }
 
 /// Pressure coefficient assuming equal stagnation pressure.

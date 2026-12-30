@@ -9,7 +9,9 @@ pub const STANDARD_GRAVITY: f64 = 9.80665;
 pub const SEA_LEVEL_TEMPERATURE: f64 = 288.15;
 pub const SEA_LEVEL_PRESSURE: f64 = 101_325.0;
 
-const BOUNDS: [f64; 8] = [0.0, 11_000.0, 20_000.0, 32_000.0, 47_000.0, 51_000.0, 71_000.0, 80_000.0];
+const BOUNDS: [f64; 8] = [
+    0.0, 11_000.0, 20_000.0, 32_000.0, 47_000.0, 51_000.0, 71_000.0, 80_000.0,
+];
 const LAPSE: [f64; 7] = [-0.0065, 0.0, 0.001, 0.0028, 0.0, -0.0028, -0.002];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,9 +135,9 @@ pub fn isa(altitude: f64, kind: AltitudeType) -> Result<AtmosphereState> {
     let mut t = SEA_LEVEL_TEMPERATURE;
     let mut p = SEA_LEVEL_PRESSURE;
     for (i, &lapse) in LAPSE.iter().enumerate() {
-        let end = h.min(BOUNDS[i+1]);
+        let end = h.min(BOUNDS[i + 1]);
         (t, p) = layer(t, p, end - BOUNDS[i], lapse);
-        if h <= BOUNDS[i+1] {
+        if h <= BOUNDS[i + 1] {
             break;
         }
     }
@@ -172,10 +174,17 @@ property!(isa_kinematic_viscosity, kinematic_viscosity);
 property!(isa_thermal_conductivity, thermal_conductivity);
 property!(isa_sonic_unit_reynolds_number, sonic_unit_reynolds_number);
 
-pub fn isa_reynolds_number(altitude: f64, mach: f64, length: f64, kind: AltitudeType) -> Result<f64> {
+pub fn isa_reynolds_number(
+    altitude: f64,
+    mach: f64,
+    length: f64,
+    kind: AltitudeType,
+) -> Result<f64> {
     positive(length, "length must be finite and positive")?;
     if !mach.is_finite() || mach < 0.0 {
-        return Err(AeroError::DomainError("Mach must be finite and non-negative"));
+        return Err(AeroError::DomainError(
+            "Mach must be finite and non-negative",
+        ));
     }
     finite(isa_sonic_unit_reynolds_number(altitude, kind)? * mach * length)
 }
@@ -184,13 +193,14 @@ pub fn isa_reynolds_number(altitude: f64, mach: f64, length: f64, kind: Altitude
 pub fn isa_pressure_altitude(pressure: f64) -> Result<f64> {
     positive(pressure, "pressure must be finite and positive")?;
     let kind = AltitudeType::Geopotential;
-    if pressure > isa_pressure(MIN_ALTITUDE, kind)? || pressure < isa_pressure(MAX_ALTITUDE, kind)? {
+    if pressure > isa_pressure(MIN_ALTITUDE, kind)? || pressure < isa_pressure(MAX_ALTITUDE, kind)?
+    {
         return Err(AeroError::OutOfRange("pressure outside ISA altitude range"));
     }
     let mut t = SEA_LEVEL_TEMPERATURE;
     let mut p = SEA_LEVEL_PRESSURE;
     for (i, &lapse) in LAPSE.iter().enumerate() {
-        let (next_t, next_p) = layer(t, p, BOUNDS[i+1] - BOUNDS[i], lapse);
+        let (next_t, next_p) = layer(t, p, BOUNDS[i + 1] - BOUNDS[i], lapse);
         if pressure >= next_p {
             let q = (pressure / p).ln();
             let dh = if lapse == 0.0 {

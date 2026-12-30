@@ -78,7 +78,9 @@ impl Scalar {
 
     pub fn evaluate(self, query: &[f64], options: Options) -> Result<f64> {
         if query.len() != self.arity() {
-            return Err(AeroError::InvalidArgument("wrong number of query arguments"));
+            return Err(AeroError::InvalidArgument(
+                "wrong number of query arguments",
+            ));
         }
         let x = query[0];
         let y = query.get(1).copied().unwrap_or_default();
@@ -102,9 +104,13 @@ impl Scalar {
             Self::MachFromTemperatureRatio => iso::mach_from_temperature_ratio(x, g),
             Self::MachFromDensityRatio => iso::mach_from_density_ratio(x, g),
             Self::MachFromDynamicPressureRatio => iso::mach_from_dynamic_pressure_ratio(x, g),
-            Self::MachFromAreaRatio => iso::mach_from_area_ratio(x, options.branch.ok_or(
-                AeroError::InvalidArgument("Mach branch is required"),
-            )?, g),
+            Self::MachFromAreaRatio => iso::mach_from_area_ratio(
+                x,
+                options
+                    .branch
+                    .ok_or(AeroError::InvalidArgument("Mach branch is required"))?,
+                g,
+            ),
             Self::PressureCoefficient => iso::pressure_coefficient(x, y, g),
             Self::CriticalPressureCoefficient => iso::critical_pressure_coefficient(x, g),
             Self::IsaTemperature => isa::isa_temperature(h, kind),
@@ -116,9 +122,21 @@ impl Scalar {
             Self::IsaThermalConductivity => isa::isa_thermal_conductivity(h, kind),
             Self::IsaSonicUnitReynoldsNumber => isa::isa_sonic_unit_reynolds_number(h, kind),
             Self::IsaReynoldsNumber => isa::isa_reynolds_number(h, y, options.length, kind),
-            Self::IsaPressureAltitude => crate::finite(options.unit.convert_from_metres(isa::isa_pressure_altitude(x)?)),
-            Self::GeometricToGeopotential => crate::finite(options.unit.convert_from_metres(isa::geometric_to_geopotential(h)?)),
-            Self::GeopotentialToGeometric => crate::finite(options.unit.convert_from_metres(isa::geopotential_to_geometric(h)?)),
+            Self::IsaPressureAltitude => crate::finite(
+                options
+                    .unit
+                    .convert_from_metres(isa::isa_pressure_altitude(x)?),
+            ),
+            Self::GeometricToGeopotential => crate::finite(
+                options
+                    .unit
+                    .convert_from_metres(isa::geometric_to_geopotential(h)?),
+            ),
+            Self::GeopotentialToGeometric => crate::finite(
+                options
+                    .unit
+                    .convert_from_metres(isa::geopotential_to_geometric(h)?),
+            ),
         }
     }
 }
