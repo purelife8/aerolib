@@ -14,3 +14,39 @@ for mach, gamma in [(-1.0, 1.4), (0.8, 1.0), (0.8, 0.0), (math.nan, 1.4)]:
     else:
         raise AssertionError("Expected ValueError")
 print("Python smoke test passed")
+
+import numpy as np
+
+assert math.isclose(aerolib.critical_pressure_coefficient(0.8), -0.4346404791552307, abs_tol=1e-12)
+np.testing.assert_allclose(aerolib.critical_pressure_coefficient([0.8, 1]), [-0.4346404791552307, 0], atol=1e-12)
+state = aerolib.isa(0)
+assert math.isclose(state.sonic_unit_reynolds_number, 23296341.566220794, rel_tol=1e-12)
+assert aerolib.isa([0, 10000]).shape == (2, 8)
+assert math.isclose(aerolib.isa_pressure_altitude(aerolib.isa_pressure(10000)), 10000, abs_tol=1e-6)
+assert math.isclose(aerolib.isa_temperature(10000 / .3048, unit="ft"), 223.15)
+assert math.isclose(aerolib.isa_reynolds_number(0, .5, 2), state.sonic_unit_reynolds_number)
+np.testing.assert_allclose(aerolib.dynamic_pressure([[100], [200]], [0, 1]), [[0, 70], [0, 140]])
+assert math.isclose(aerolib.mach_from_area_ratio(aerolib.area_ratio(2), "supersonic"), 2, rel_tol=1e-10)
+
+x = np.array([0, 1, 2, 3, 4], dtype=float)
+q = np.array([[.5, 1.5], [2.5, 3.5]])
+for method in ("linear", "cubic", "pchip", "akima", "makima"):
+    np.testing.assert_allclose(aerolib.interp1d(q, x, 2*x + 1, method), 2*q + 1)
+    ip = aerolib.Interpolator1D(x[::-1], (2*x + 1)[::-1], method)
+    assert math.isclose(ip(.5), 2)
+np.testing.assert_allclose(aerolib.interp2d([0, 1], np.array([[0], [2]]), [0, 1], [0, 2], [[0, 1], [2, 3]]), [[0, 1], [2, 3]])
+assert aerolib.interp3d(.5, .5, .5, [0,1], [0,1], [0,1], np.arange(8).reshape(2,2,2)) == 3.5
+np.testing.assert_allclose(aerolib.interpn([[0,0,0],[.5,.5,.5]], [[0,1]]*3, np.arange(8).reshape(2,2,2)), [0,3.5])
+try:
+    aerolib.interp1d([0, 6], x, x)
+except ValueError as exc:
+    assert "query 1" in str(exc)
+else:
+    raise AssertionError("expected indexed error")
+try:
+    aerolib.interp2d(0,0,[0,1],[0,1],np.arange(4))
+except ValueError:
+    pass
+else:
+    raise AssertionError("shape error expected")
+print("Python v0.1.0 specification smoke test passed")

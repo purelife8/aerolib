@@ -2,9 +2,17 @@
 
 Scientific and engineering routines for aerodynamics, written in Rust.
 
-## First sample: isentropic pressure ratio
+## v0.1.0 scientific computing routines
 
-This proof of concept calculates the total-to-static pressure ratio for a
+See the [confirmed initial specification](docs/initial-specification.md) for formulas, units, API signatures, errors, and array conventions.
+
+- Isentropic flow, including critical pressure coefficient Cp*.
+- ISO standard atmosphere, including sonic unit Reynolds number Re* [1/m].
+- 1D nearest, linear, natural cubic, PCHIP, Akima and Makima interpolation, and multilinear rectilinear grids (1–16 dimensions).
+
+### Example: isentropic pressure ratio
+
+The library calculates the total-to-static pressure ratio for a
 calorically perfect gas undergoing isentropic deceleration:
 
 ```math
@@ -21,7 +29,7 @@ its explicit two-argument signature and exposes the shared `DEFAULT_GAMMA` const
 | --- | --- |
 | `crates/core` | Pure Rust calculation and tests |
 | `crates/python` | PyO3 Python extension |
-| `crates/excel` | Native Windows x64 XLL (xll-rs/xllgen) |
+| `crates/excel` | Native Windows x64 XLL (xll-rs) |
 | `crates/wasm` | wasm-bindgen JavaScript adapter and browser demo |
 
 ## Rust
@@ -56,14 +64,27 @@ same value. `gamma=None` also uses the default. Other specific heat ratios are
 supported by passing them explicitly.
 
 Invalid Mach/gamma values raise `ValueError`; a non-finite result raises
-`OverflowError`.
+`OverflowError`. NumPy is installed as a Python package dependency.
+Examples:
+
+```python
+import aerolib
+import numpy as np
+
+cp_star = aerolib.critical_pressure_coefficient(np.arange(0.6, 1.01, 0.05))
+state = aerolib.isa(10000)
+print(state.sonic_unit_reynolds_number)
+print(aerolib.isa([0, 5000, 10000]))  # N x 8
+x = [0, 1, 2, 3, 4]
+y = [0, 2, 1, 4, 3]
+f = aerolib.Interpolator1D(x, y, method="akima")
+print(f([0.5, 1.5, 2.5]))
+```
 
 ## Excel (Windows x64)
 
 Install 64-bit Rust with the MSVC toolchain and Visual Studio C++ build tools.
-This proof of concept uses the experimental Rust ecosystem crates
-[xll-rs](https://crates.io/crates/xll-rs) and [xllgen](https://crates.io/crates/xllgen),
-which supply Excel registration and ABI handling; no Python runtime is needed.
+The adapter uses [xll-rs](https://crates.io/crates/xll-rs) for Excel registration, array returns and ABI handling, with explicit Q-type registration to support mixed cell values and errors. No Python runtime is needed.
 From the repository root, in PowerShell:
 
 ```powershell
@@ -87,10 +108,23 @@ The first two formulas return 1.524340009559. The third uses the specified
 value 1.67. The second argument is optional; explicitly invalid numeric inputs
 (such as 0 or 1 for gamma) return `#NUM!`.
 
-This initial adapter supports scalar numeric arguments only. An actual Excel
-session is necessary to verify function registration and recalculation; the
-Windows CI job builds the XLL and tests the generated XLOPER12 ABI wrapper
-with missing, explicit, and invalid gamma arguments, but does not automate Excel itself.
+Dynamic-array Excel (Microsoft 365 / Excel 2021 or newer) supports spilling
+query ranges directly. Examples:
+
+```excel
+=AEROLIB.CRITICAL_PRESSURE_COEFFICIENT(A2:A21)
+=AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER(A2:A21)
+=AEROLIB.ISA(A2:A21)
+=AEROLIB.INTERP1D(E2#,A2:A11,B2:B11,"akima")
+=AEROLIB.INTERP2D(F1:J1,E2:E6,B1:D1,A2:A4,B2:D4)
+```
+
+The ISA state spills eight columns. For 2D values use rows y and columns x.
+3D values stack z layers vertically, and INTERPN uses one column per axis with
+explicit lengths and x-fastest flattened values. Invalid query cells produce
+individual Excel errors. Structural errors invalidate the entire function.
+Windows CI exercises XLOPER12 ABI wrappers and memory cleanup; actual Excel
+registration, recalculation and spill behavior require a manual GUI test.
 
 ## WASM (browser)
 
@@ -101,13 +135,18 @@ rustup target add wasm32-unknown-unknown
 cargo install wasm-pack --locked
 cd crates/wasm
 wasm-pack build --target web --out-dir pkg
-python -m http.server 8000
+python -m http.server 8080 --bind 127.0.0.1
 ```
 
-Open http://localhost:8000 in a browser. The HTML demo executes the compiled
-Rust function locally in the browser, not on the HTTP server. Leave the gamma
+Open http://127.0.0.1:8080 in a browser. The HTML demo includes isentropic flow, ISA and interpolation; it executes the compiled
+Rust functions locally in the browser, not on the HTTP server. Leave the gamma
 field empty to use 1.4. JavaScript may call `pressure_ratio(0.8)` or
 `pressure_ratio(0.8, 1.4)`.
+
+JavaScript also exposes `*_batch` functions returning Float64Array. Scalar
+ISA returns an object, `isa_batch` returns an N×8 flattened array; coordinate
+tuples for multi-input batch functions are passed consecutively.
+For example: `interp1d_batch([0.5,1.5], [0,1,2], [0,2,1])`.
 
 For a Node.js smoke test:
 
@@ -122,6 +161,6 @@ The GitHub Actions workflow checks the Rust core and builds/tests Python wheels
 and a WASM module. It also builds the 64-bit Windows Excel add-in. Download
 artifacts from a completed Actions run; installing into Excel is a manual test.
 
-This is a development sample, not a production release. Nothing is published
+This is an initial implementation under development, not a production release. Nothing is published
 to PyPI, crates.io, npm, or conda repositories. The initial XLL dependency
 choice is provisional and should be evaluated before production deployment.

@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [lib]
-name = "aerolib"
+name = "_aerolib"
 crate-type = ["cdylib"]
 
 [dependencies]
