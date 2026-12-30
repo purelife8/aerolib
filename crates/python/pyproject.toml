@@ -7,7 +7,9 @@ name = "aerolib"
 version = "0.1.0"
 description = "Aerodynamic calculations in Rust"
 requires-python = ">=3.10"
+dependencies = ["numpy>=1.26"]
 
 [tool.maturin]
-module-name = "aerolib"
+module-name = "aerolib._aerolib"
+python-source = "python"
 bindings = "pyo3"

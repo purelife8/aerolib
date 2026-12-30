@@ -11,4 +11,3 @@ crate-type = ["cdylib"]
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 aerolib-core = { path = "../core" }
 xll-rs = "=0.1.1"
-xllgen = "=0.1.2"

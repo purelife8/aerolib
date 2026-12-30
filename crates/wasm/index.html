@@ -3,53 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aerolib — 全圧比</title>
+<title>Aerolib — 航空工学計算</title>
 <style>
-  :root { font-family: system-ui, sans-serif; color: #142338; background: #f2f5f8; }
-  main { max-width: 34rem; margin: 4rem auto; padding: 2rem; background: white; border-radius: 12px; }
-  h1 { font-size: 1.5rem; margin-top: 0; }
-  label { display: block; margin: 1rem 0; font-weight: 500; }
-  input { font: inherit; display: block; margin-top: .4rem; width: 100%; box-sizing: border-box; padding: .6rem; border: 1px solid #98aabb; border-radius: 5px; }
-  output { display: block; font-size: 2rem; color: #075480; font-variant-numeric: tabular-nums; margin-top: .5rem; overflow-wrap: anywhere; }
-  #status { color: #934221; }
+:root {font-family: system-ui,sans-serif; color:#142338; background:#f2f5f8}
+main {max-width:44rem; margin:3rem auto; padding:0 1rem}
+section {padding:1.5rem; background:white; border-radius:12px; margin-bottom:1rem}
+h1 {font-size:1.7rem} h2 {font-size:1.25rem; margin-top:0}
+label {display:block; margin:.8rem 0; font-weight:500}
+input,select,textarea {font:inherit; display:block; margin-top:.4rem; width:100%; box-sizing:border-box; padding:.6rem; border:1px solid #98aabb; border-radius:5px}
+output {display:block; color:#075480; font-variant-numeric:tabular-nums; margin-top:.5rem; overflow-wrap:anywhere}
+#status,.error {color:#934221}
+dl {display:grid; grid-template-columns:1fr auto; gap:.45rem 1rem; margin:1rem 0 0}
+dd {margin:0; font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
 <main>
-  <h1>等エントロピー流れの全圧比</h1>
-  <p>p₀/p = [1 + (γ − 1)M²/2]^(γ/(γ − 1))</p>
-  <label>マッハ数 M <input id="mach" type="number" min="0" step="0.1" value="0.8" disabled></label>
-  <label>比熱比 γ（省略時: 1.4） <input id="gamma" type="number" min="1.001" step="any" placeholder="1.4" disabled></label>
-  <div>全圧 / 静圧</div>
-  <output id="result" aria-live="polite">—</output>
-  <p id="status" role="status">WASMを読み込み中…</p>
+<h1>Aerolib — 航空工学計算</h1>
+<p id="status" role="status">WASMを読み込み中…</p>
+<section>
+<h2>等エントロピー流れ</h2>
+<label>マッハ数 M <input id="mach" type="number" min="0" step=".1" value=".8" disabled></label>
+<label>比熱比 γ（省略時: 1.4） <input id="gamma" type="number" min="1.001" step="any" placeholder="1.4" disabled></label>
+<output id="flow" aria-live="polite">—</output>
+</section>
+<section>
+<h2>国際標準大気（ISA）</h2>
+<label>高度 <input id="altitude" type="number" value="10000" disabled></label>
+<label>単位 <select id="unit" disabled><option value="m">m</option><option value="ft">ft</option></select></label>
+<label>高度の種類 <select id="kind" disabled><option value="geopotential">ジオポテンシャル高度</option><option value="geometric">幾何高度</option></select></label>
+<output id="atmo" aria-live="polite">—</output>
+</section>
+<section>
+<h2>一次元補間</h2>
+<label>x データ（カンマ区切り）<textarea id="xs" rows="2" disabled>0,1,2,3,4</textarea></label>
+<label>y データ（カンマ区切り）<textarea id="ys" rows="2" disabled>0,2,1,4,3</textarea></label>
+<label>補間点 x <input id="query" type="number" value="1.5" step=".1" disabled></label>
+<label>方法 <select id="method" disabled><option>linear</option><option>nearest</option><option>cubic</option><option>pchip</option><option selected>akima</option><option>makima</option></select></label>
+<label>外挿 <select id="extrap" disabled><option>error</option><option>clamp</option><option>linear</option></select></label>
+<output id="interp" aria-live="polite">—</output>
+</section>
 </main>
 <script type="module">
-  const mach = document.getElementById("mach");
-  const gamma = document.getElementById("gamma");
-  const result = document.getElementById("result");
-  const status = document.getElementById("status");
-  try {
-    const { default: init, pressure_ratio } = await import("./pkg/aerolib_wasm.js");
-    await init();
-    function calculate() {
-      try {
-        const ratio = gamma.value === "" && !gamma.validity.badInput ? undefined : gamma.valueAsNumber;
-        result.textContent = pressure_ratio(mach.valueAsNumber, ratio).toPrecision(12);
-        status.textContent = "";
-      } catch (err) {
-        result.textContent = "—";
-        status.textContent = String(err);
-      }
-    }
-    for (const input of [mach, gamma]) {
-      input.disabled = false;
-      input.addEventListener("input", calculate);
-    }
-    calculate();
-  } catch (err) {
-    status.textContent = "WASMの読み込みに失敗しました: " + String(err);
+const $ = id => document.getElementById(id);
+const fmt = x => x.toPrecision(10);
+function table(output, pairs) {
+  const dl = document.createElement("dl");
+  for (const [name,value] of pairs) {
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = name; dd.textContent = typeof value === "number" ? fmt(value) : value;
+    dl.append(dt,dd);
   }
+  output.replaceChildren(dl);
+}
+function run(output, calculate) {
+  try { output.classList.remove("error"); table(output, calculate()); }
+  catch (e) { output.classList.add("error"); output.textContent = String(e); }
+}
+try {
+  const api = await import("./pkg/aerolib_wasm.js");
+  await api.default();
+  const flow = () => run($("flow"), () => {
+    const mach = $("mach").valueAsNumber;
+    const gamma = $("gamma").value === "" && !$("gamma").validity.badInput ? undefined : $("gamma").valueAsNumber;
+    return [
+      ["全圧比 p₀/p",api.pressure_ratio(mach,gamma)],
+      ["全温比 T₀/T",api.temperature_ratio(mach,gamma)],
+      ["全密度比 ρ₀/ρ",api.density_ratio(mach,gamma)],
+      ["音速圧力係数 Cp*",mach === 0 ? "未定義" : api.critical_pressure_coefficient(mach,gamma)]
+    ];
+  });
+  const atmo = () => run($("atmo"), () => {
+    const state=api.isa($("altitude").valueAsNumber,$("unit").value,$("kind").value);
+    return [
+      ["温度 [K]",state.temperature],["圧力 [Pa]",state.pressure],["密度 [kg/m³]",state.density],
+      ["音速 [m/s]",state.speed_of_sound],["粘性係数 [Pa·s]",state.dynamic_viscosity],
+      ["動粘性係数 [m²/s]",state.kinematic_viscosity],["熱伝導率 [W/(m·K)]",state.thermal_conductivity],
+      ["Re* [1/m]",state.sonic_unit_reynolds_number]
+    ];
+  });
+  const vector=id=>Float64Array.from($(id).value.split(",").map(s=>{if(!s.trim())throw new Error("空白データがあります");return Number(s);}));
+  const interp=()=>run($("interp"),()=>[["補間値",api.interp1d($("query").valueAsNumber,vector("xs"),vector("ys"),$("method").value,$("extrap").value)]]);
+  for (const [ids,fn] of [[["mach","gamma"],flow],[["altitude","unit","kind"],atmo],[["xs","ys","query","method","extrap"],interp]]) {
+    for (const id of ids) {$(id).disabled=false; $(id).addEventListener("input",fn);}
+    fn();
+  }
+  $("status").textContent="";
+} catch(e) {
+  $("status").textContent="WASMの読み込みに失敗しました: "+String(e);
+}
 </script>
 </body>
 </html>
