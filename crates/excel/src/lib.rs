@@ -156,11 +156,7 @@ fn gas(gamma: &XLOPER12) -> XResult<Options> {
     Ok(options)
 }
 
-fn isa_options(
-    unit: &XLOPER12,
-    altitude_type: &XLOPER12,
-    delta_t: &XLOPER12,
-) -> XResult<Options> {
+fn isa_options(unit: &XLOPER12, altitude_type: &XLOPER12, delta_t: &XLOPER12) -> XResult<Options> {
     Ok(Options {
         unit: text(unit, Some("m"))?.parse().map_err(error_code)?,
         altitude_type: text(altitude_type, Some("geopotential"))?
@@ -823,8 +819,12 @@ mod tests {
         assert!((state[0] - 238.15).abs() < 1e-12);
         assert_eq!(state[1], standard.matrix().numeric().unwrap()[1]);
         assert!((state[7] - 7781963.528507758).abs() < 1e-5);
-        type IsaFn =
-            extern "system" fn(*const XLOPER12, *const XLOPER12, *const XLOPER12, *const XLOPER12) -> Return;
+        type IsaFn = extern "system" fn(
+            *const XLOPER12,
+            *const XLOPER12,
+            *const XLOPER12,
+            *const XLOPER12,
+        ) -> Return;
         let scalar_fns: [IsaFn; 8] = [
             xl_isa_temperature,
             xl_isa_pressure,
@@ -856,16 +856,14 @@ mod tests {
         let matrix = result.matrix();
         assert_eq!((matrix.rows, matrix.cols), (2, 8));
         assert!((number(&matrix.cells[0]).unwrap() - 58.15).abs() < 1e-12);
-        assert!(matrix.cells[8..].iter().all(|v| number(v) == Err(XLERR_NUM)));
-        let result = Owned(xl_isa_temperature(
-            &heights, &missing, &missing, &negative,
-        ));
+        assert!(matrix.cells[8..]
+            .iter()
+            .all(|v| number(v) == Err(XLERR_NUM)));
+        let result = Owned(xl_isa_temperature(&heights, &missing, &missing, &negative));
         let matrix = result.matrix();
         assert_eq!((matrix.rows, matrix.cols), (2, 1));
         assert_eq!(number(&matrix.cells[1]), Err(XLERR_NUM));
-        let result = Owned(xl_isa_temperature(
-            &heights, &missing, &missing, &heights,
-        ));
+        let result = Owned(xl_isa_temperature(&heights, &missing, &missing, &heights));
         assert_eq!(number(&result.matrix().cells[0]), Err(XLERR_VALUE));
     }
 

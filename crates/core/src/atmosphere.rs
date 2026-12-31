@@ -162,7 +162,10 @@ pub fn isa_with_delta_t(
     }
     // Apply the offset after computing the standard temperature and pressure.
     t += delta_t;
-    positive(t, "ISA temperature plus delta_t must be positive and finite")?;
+    positive(
+        t,
+        "ISA temperature plus delta_t must be positive and finite",
+    )?;
     let density = p / (AIR_GAS_CONSTANT * t);
     let speed_of_sound = (DEFAULT_GAMMA * AIR_GAS_CONSTANT * t).sqrt();
     let dynamic_viscosity = 1.458e-6 * t.powf(1.5) / (t + 110.4);
@@ -192,11 +195,7 @@ macro_rules! property {
             Ok(isa(altitude, kind)?.$field)
         }
 
-        pub fn $with_delta_t(
-            altitude: f64,
-            kind: AltitudeType,
-            delta_t: f64,
-        ) -> Result<f64> {
+        pub fn $with_delta_t(altitude: f64, kind: AltitudeType, delta_t: f64) -> Result<f64> {
             Ok(isa_with_delta_t(altitude, kind, delta_t)?.$field)
         }
     };
@@ -204,7 +203,11 @@ macro_rules! property {
 property!(isa_temperature, isa_temperature_with_delta_t, temperature);
 property!(isa_pressure, isa_pressure_with_delta_t, pressure);
 property!(isa_density, isa_density_with_delta_t, density);
-property!(isa_speed_of_sound, isa_speed_of_sound_with_delta_t, speed_of_sound);
+property!(
+    isa_speed_of_sound,
+    isa_speed_of_sound_with_delta_t,
+    speed_of_sound
+);
 property!(
     isa_dynamic_viscosity,
     isa_dynamic_viscosity_with_delta_t,

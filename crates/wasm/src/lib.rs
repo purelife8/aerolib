@@ -653,8 +653,9 @@ pub fn isa(
     delta_t: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let o = atmosphere_options(unit, altitude_type, delta_t)?;
-    let state = atmosphere::isa_with_delta_t(o.unit.to_metres(altitude), o.altitude_type, o.delta_t)
-        .map_err(|e| failure(e, None))?;
+    let state =
+        atmosphere::isa_with_delta_t(o.unit.to_metres(altitude), o.altitude_type, o.delta_t)
+            .map_err(|e| failure(e, None))?;
     let object = Object::new();
     for (key, value) in FIELDS.into_iter().zip(state.as_array()) {
         Reflect::set(&object, &JsValue::from_str(key), &JsValue::from_f64(value))?;
@@ -673,8 +674,9 @@ pub fn isa_batch(
     let o = atmosphere_options(unit, altitude_type, delta_t)?;
     let mut result = Vec::new();
     for (i, &altitude) in altitudes.iter().enumerate() {
-        let state = atmosphere::isa_with_delta_t(o.unit.to_metres(altitude), o.altitude_type, o.delta_t)
-            .map_err(|e| failure(e, Some(i)))?;
+        let state =
+            atmosphere::isa_with_delta_t(o.unit.to_metres(altitude), o.altitude_type, o.delta_t)
+                .map_err(|e| failure(e, Some(i)))?;
         result.extend_from_slice(&state.as_array());
     }
     Ok(result)

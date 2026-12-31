@@ -121,7 +121,9 @@ impl Scalar {
             Self::IsaDensity => isa::isa_density_with_delta_t(h, kind, delta_t),
             Self::IsaSpeedOfSound => isa::isa_speed_of_sound_with_delta_t(h, kind, delta_t),
             Self::IsaDynamicViscosity => isa::isa_dynamic_viscosity_with_delta_t(h, kind, delta_t),
-            Self::IsaKinematicViscosity => isa::isa_kinematic_viscosity_with_delta_t(h, kind, delta_t),
+            Self::IsaKinematicViscosity => {
+                isa::isa_kinematic_viscosity_with_delta_t(h, kind, delta_t)
+            }
             Self::IsaThermalConductivity => {
                 isa::isa_thermal_conductivity_with_delta_t(h, kind, delta_t)
             }
