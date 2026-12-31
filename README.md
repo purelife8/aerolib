@@ -7,7 +7,7 @@ Scientific and engineering routines for aerodynamics, written in Rust.
 See the [confirmed initial specification](docs/initial-specification.md) for formulas, units, API signatures, errors, and array conventions.
 
 - Isentropic flow, including critical pressure coefficient Cp*.
-- ISO standard atmosphere, including sonic unit Reynolds number Re* [1/m].
+- ISO standard atmosphere, ISA temperature offset (ISA + ΔT), and sonic unit Reynolds number Re* [1/m].
 - 1D nearest, linear, natural cubic, PCHIP, Akima and Makima interpolation, and multilinear rectilinear grids (1–16 dimensions).
 
 ### Example: isentropic pressure ratio
@@ -40,6 +40,12 @@ Install stable Rust using [rustup](https://rustup.rs/) and run from the reposito
 cargo test -p aerolib-core
 cargo run -p aerolib-core --example pressure_ratio
 ```
+
+The existing Rust ISA functions remain available. For an offset in kelvins at
+fixed reference pressure altitude, use
+`atmosphere::isa_with_delta_t(10000.0, atmosphere::AltitudeType::Geopotential, 15.0)`.
+The single-property and Reynolds-number functions have corresponding
+`*_with_delta_t` variants.
 
 ## Python (Linux or Windows)
 
@@ -75,6 +81,8 @@ cp_star = aerolib.critical_pressure_coefficient(np.arange(0.6, 1.01, 0.05))
 state = aerolib.isa(10000)
 print(state.sonic_unit_reynolds_number)
 print(aerolib.isa([0, 5000, 10000]))  # N x 8
+print(aerolib.isa(10000, delta_t=15.0))  # ISA + 15 K
+print(aerolib.isa_reynolds_number(10000, 0.8, 2, delta_t=-15.0))
 x = [0, 1, 2, 3, 4]
 y = [0, 2, 1, 4, 3]
 f = aerolib.Interpolator1D(x, y, method="akima")
@@ -115,6 +123,9 @@ query ranges directly. Examples:
 =AEROLIB.CRITICAL_PRESSURE_COEFFICIENT(A2:A21)
 =AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER(A2:A21)
 =AEROLIB.ISA(A2:A21)
+=AEROLIB.ISA(A2:A21,,,15)
+=AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER(10000,,,-15)
+=AEROLIB.ISA_REYNOLDS_NUMBER(10000,0.8,2,,,15)
 =AEROLIB.INTERP1D(E2#,A2:A11,B2:B11,"akima")
 =AEROLIB.INTERP2D(F1:J1,E2:E6,B1:D1,A2:A4,B2:D4)
 ```
@@ -125,6 +136,17 @@ explicit lengths and x-fastest flattened values. Invalid query cells produce
 individual Excel errors. Structural errors invalidate the entire function.
 Windows CI exercises XLOPER12 ABI wrappers and memory cleanup; actual Excel
 registration, recalculation and spill behavior require a manual GUI test.
+
+### ISA temperature offset
+
+The ISA state and all eight single-property functions take optional trailing
+arguments `unit="m", altitude_type="geopotential", delta_t=0.0`. For Reynolds
+number these follow `altitude, mach, length=1.0`. A positive or negative
+`delta_t` in K shifts the temperature at the same ISA reference pressure
+altitude: pressure stays unchanged and all other properties are recomputed.
+It is not a hydrostatic non-standard-atmosphere model. For batches, a scalar
+offset applies to every query. The pressure-altitude and geometric conversion
+functions are unchanged. The corrected absolute temperature must be positive.
 
 ## WASM (browser)
 
@@ -140,12 +162,14 @@ python -m http.server 8080 --bind 127.0.0.1
 
 Open http://127.0.0.1:8080 in a browser. The HTML demo includes isentropic flow, ISA and interpolation; it executes the compiled
 Rust functions locally in the browser, not on the HTTP server. Leave the gamma
-field empty to use 1.4. JavaScript may call `pressure_ratio(0.8)` or
+field empty to use 1.4 and the ISA offset field empty to use 0 K. JavaScript may call `pressure_ratio(0.8)` or
 `pressure_ratio(0.8, 1.4)`.
 
 JavaScript also exposes `*_batch` functions returning Float64Array. Scalar
 ISA returns an object, `isa_batch` returns an N×8 flattened array; coordinate
 tuples for multi-input batch functions are passed consecutively.
+For a temperature offset, use `isa(10000, undefined, undefined, 15)` or
+`isa_batch([0, 10000], "m", "geopotential", 15)`.
 For example: `interp1d_batch([0.5,1.5], [0,1,2], [0,2,1])`.
 
 For a Node.js smoke test:

@@ -18,6 +18,39 @@ near(api.isa_pressure_altitude(api.isa_pressure(10000)), 10000);
 near(api.isa_temperature(10000/.3048, "ft"), 223.15);
 near(api.isa_reynolds_number(0,.5,2), 23296341.566220794);
 assert.equal(api.isa_batch(new Float64Array([0,10000])).length, 16);
+const fields = ["temperature", "pressure", "density", "speed_of_sound", "dynamic_viscosity",
+    "kinematic_viscosity", "thermal_conductivity", "sonic_unit_reynolds_number"];
+const standard = api.isa(10000);
+assert.deepEqual(api.isa(10000, undefined, undefined, 0), standard);
+for (const [deltaT, expectedRe] of [[-15, 9310008.010854242], [15, 7781963.528507758]]) {
+    const adjusted = api.isa(10000, undefined, undefined, deltaT);
+    near(adjusted.temperature, 223.15 + deltaT);
+    assert.equal(adjusted.pressure, standard.pressure);
+    near(adjusted.sonic_unit_reynolds_number, expectedRe);
+    const batch = api.isa_batch([0,10000], "m", "geopotential", deltaT);
+    assert.ok(batch instanceof Float64Array);
+    assert.equal(batch.length, 16);
+    for (const [i, field] of fields.entries()) {
+        assert.equal(api["isa_" + field](10000, undefined, undefined, deltaT), adjusted[field]);
+        assert.deepEqual(
+            Array.from(api["isa_" + field + "_batch"]([0,10000], "m", "geopotential", deltaT)),
+            [batch[i], batch[8+i]],
+        );
+    }
+    near(api.isa_reynolds_number(10000,.8,2,undefined,undefined,deltaT), 1.6*expectedRe);
+    const reBatch = api.isa_reynolds_number_batch([0,.8,10000,.5],undefined,"m","geopotential",deltaT);
+    near(reBatch[0], batch[7]*.8);
+    near(reBatch[1], batch[15]*.5);
+    near(api.isa_temperature(10000/.3048,"ft",undefined,deltaT), adjusted.temperature);
+    near(api.isa_temperature(api.geopotential_to_geometric(10000),"m","geometric",deltaT), adjusted.temperature);
+    near(api.isa_pressure_altitude(adjusted.pressure), 10000);
+}
+for (const value of [NaN, Infinity, -Infinity, -288.15, -300]) {
+    assert.throws(() => api.isa(0, undefined, undefined, value), RangeError);
+    assert.throws(() => api.isa_temperature(0, undefined, undefined, value), RangeError);
+    assert.throws(() => api.isa_pressure(0, undefined, undefined, value), RangeError);
+}
+assert.throws(() => api.isa_batch([0,10000], undefined, undefined, -230), /query 1/);
 assert.ok(api.critical_pressure_coefficient_batch([.8,1]) instanceof Float64Array);
 near(api.mach_from_area_ratio(api.area_ratio(2), "supersonic"), 2, 1e-10);
 const x = [0,1,2,3,4], y = x.map(v => 2*v+1);

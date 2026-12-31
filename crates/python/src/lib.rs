@@ -19,7 +19,7 @@ fn py_error(error: AeroError, index: Option<usize>) -> PyErr {
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, queries, gamma=None, gas_constant=None, branch=None, unit="m", altitude_type="geopotential", length=1.0))]
+#[pyo3(signature = (name, queries, gamma=None, gas_constant=None, branch=None, unit="m", altitude_type="geopotential", length=1.0, delta_t=0.0))]
 #[allow(clippy::too_many_arguments)]
 fn scalar_batch(
     name: &str,
@@ -30,7 +30,9 @@ fn scalar_batch(
     unit: &str,
     altitude_type: &str,
     length: f64,
+    delta_t: f64,
 ) -> PyResult<Vec<f64>> {
+    atmosphere::validate_delta_t(delta_t).map_err(|e| py_error(e, None))?;
     let op: Scalar = name.parse().map_err(|e| py_error(e, None))?;
     let defaults = Options::default();
     let options = Options {
@@ -43,6 +45,7 @@ fn scalar_batch(
         unit: unit.parse().map_err(|e| py_error(e, None))?,
         altitude_type: altitude_type.parse().map_err(|e| py_error(e, None))?,
         length,
+        delta_t,
     };
     if queries.len() % op.arity() != 0 {
         return Err(PyValueError::new_err("invalid query dimensions"));
@@ -55,12 +58,20 @@ fn scalar_batch(
 }
 
 #[pyfunction]
-fn isa_batch(altitudes: Vec<f64>, unit: &str, altitude_type: &str) -> PyResult<Vec<f64>> {
+#[pyo3(signature = (altitudes, unit, altitude_type, delta_t=0.0))]
+fn isa_batch(
+    altitudes: Vec<f64>,
+    unit: &str,
+    altitude_type: &str,
+    delta_t: f64,
+) -> PyResult<Vec<f64>> {
+    atmosphere::validate_delta_t(delta_t).map_err(|e| py_error(e, None))?;
     let unit: atmosphere::AltitudeUnit = unit.parse().map_err(|e| py_error(e, None))?;
     let kind = altitude_type.parse().map_err(|e| py_error(e, None))?;
     let mut values = Vec::new();
     for (i, h) in altitudes.into_iter().enumerate() {
-        let state = atmosphere::isa(unit.to_metres(h), kind).map_err(|e| py_error(e, Some(i)))?;
+        let state = atmosphere::isa_with_delta_t(unit.to_metres(h), kind, delta_t)
+            .map_err(|e| py_error(e, Some(i)))?;
         values.extend_from_slice(&state.as_array());
     }
     Ok(values)

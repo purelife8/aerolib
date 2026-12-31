@@ -1,6 +1,7 @@
 """Aerodynamic and scientific routines backed by the shared Rust core.
 
 All dimensional quantities are SI except explicitly selected altitude units.
+ISA functions accept a scalar delta_t in K (default zero), at fixed ISA pressure.
 Numeric arrays are evaluated in a single native batch, with NumPy shapes
 preserved. Grid values are ordered (..., z, y, x), i.e. x varies fastest.
 """
@@ -140,49 +141,49 @@ def speed_of_sound(temperature, gamma=1.4, gas_constant=287.05287):
     return _scalar("speed_of_sound", temperature, gamma=gamma, gas_constant=gas_constant)
 
 
-def isa_temperature(altitude, unit="m", altitude_type="geopotential"):
+def isa_temperature(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA temperature."""
-    return _scalar("isa_temperature", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_temperature", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_pressure(altitude, unit="m", altitude_type="geopotential"):
+def isa_pressure(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA pressure."""
-    return _scalar("isa_pressure", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_pressure", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_density(altitude, unit="m", altitude_type="geopotential"):
+def isa_density(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA density."""
-    return _scalar("isa_density", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_density", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_speed_of_sound(altitude, unit="m", altitude_type="geopotential"):
+def isa_speed_of_sound(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA speed of sound."""
-    return _scalar("isa_speed_of_sound", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_speed_of_sound", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_dynamic_viscosity(altitude, unit="m", altitude_type="geopotential"):
+def isa_dynamic_viscosity(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA dynamic viscosity."""
-    return _scalar("isa_dynamic_viscosity", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_dynamic_viscosity", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_kinematic_viscosity(altitude, unit="m", altitude_type="geopotential"):
+def isa_kinematic_viscosity(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA kinematic viscosity."""
-    return _scalar("isa_kinematic_viscosity", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_kinematic_viscosity", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_thermal_conductivity(altitude, unit="m", altitude_type="geopotential"):
+def isa_thermal_conductivity(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA thermal conductivity."""
-    return _scalar("isa_thermal_conductivity", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_thermal_conductivity", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_sonic_unit_reynolds_number(altitude, unit="m", altitude_type="geopotential"):
+def isa_sonic_unit_reynolds_number(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
     """ISA sonic unit reynolds number."""
-    return _scalar("isa_sonic_unit_reynolds_number", altitude, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_sonic_unit_reynolds_number", altitude, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
-def isa_reynolds_number(altitude, mach, length=1.0, unit="m", altitude_type="geopotential"):
+def isa_reynolds_number(altitude, mach, length=1.0, unit="m", altitude_type="geopotential", delta_t=0.0):
     """Reynolds number at altitude, Mach, and representative length in metres."""
-    return _scalar("isa_reynolds_number", altitude, mach, length=length, unit=unit, altitude_type=altitude_type)
+    return _scalar("isa_reynolds_number", altitude, mach, length=length, unit=unit, altitude_type=altitude_type, delta_t=delta_t)
 
 
 def isa_pressure_altitude(pressure, unit="m"):
@@ -213,12 +214,15 @@ class AtmosphereState:
     sonic_unit_reynolds_number: float
 
 
-def isa(altitude, unit="m", altitude_type="geopotential"):
-    """Scalar AtmosphereState or (N, 8) ndarray for a one-dimensional altitude list."""
+def isa(altitude, unit="m", altitude_type="geopotential", delta_t=0.0):
+    """ISA state at fixed pressure altitude, with a scalar temperature offset in K.
+
+    Return an AtmosphereState or (N, 8) ndarray for a one-dimensional altitude list.
+    """
     a = _array(altitude)
     if a.ndim > 1:
         raise ValueError("ISA state requires a scalar or altitude vector")
-    values = _native.isa_batch(a.ravel().tolist(), unit, altitude_type)
+    values = _native.isa_batch(a.ravel().tolist(), unit, altitude_type, delta_t)
     if a.ndim == 0:
         return AtmosphereState(*values)
     return np.asarray(values, dtype=np.float64).reshape(a.size, 8)
