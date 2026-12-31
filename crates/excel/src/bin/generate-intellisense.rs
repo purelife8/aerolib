@@ -72,7 +72,10 @@ mod tests {
         assert_eq!(xml.matches("<Function Name=").count(), REGISTRATIONS.len());
         assert_eq!(
             xml.matches("<Argument Name=").count(),
-            REGISTRATIONS.iter().map(|f| f.arguments.len()).sum::<usize>()
+            REGISTRATIONS
+                .iter()
+                .map(|f| f.arguments.len())
+                .sum::<usize>()
         );
         for info in REGISTRATIONS {
             assert!(xml.contains(&format!(

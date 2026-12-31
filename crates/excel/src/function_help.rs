@@ -61,7 +61,10 @@ const ALTITUDE: ArgumentHelp = required(
     "altitude",
     "高度（unit と altitude_type に従う）。換算後のジオポテンシャル高度は -2000 ～ 80000 m。",
 );
-const UNIT: ArgumentHelp = optional("unit", "高度の単位 m または ft。省略時 m。大気物性は SI 単位。");
+const UNIT: ArgumentHelp = optional(
+    "unit",
+    "高度の単位 m または ft。省略時 m。大気物性は SI 単位。",
+);
 const ALTITUDE_TYPE: ArgumentHelp = optional(
     "altitude_type",
     "高度の種類 geopotential（ジオポテンシャル高度）または geometric（幾何高度）。省略時 geopotential。",
@@ -73,9 +76,18 @@ const DELTA_T: ArgumentHelp = optional(
 const X: ArgumentHelp = required("x", "補間する x 座標。数値またはセル範囲。");
 const Y: ArgumentHelp = required("y", "補間する y 座標。数値またはセル範囲。");
 const Z: ArgumentHelp = required("z", "補間する z 座標。数値またはセル範囲。");
-const X_DATA: ArgumentHelp = required("x_data", "x 軸の節点座標。厳密な昇順または降順の行・列ベクトル。");
-const Y_DATA: ArgumentHelp = required("y_data", "y 軸の節点座標（2 点以上、厳密な昇順または降順の行・列ベクトル）。");
-const Z_DATA: ArgumentHelp = required("z_data", "z 軸の節点座標（2 点以上、厳密な昇順または降順の行・列ベクトル）。");
+const X_DATA: ArgumentHelp = required(
+    "x_data",
+    "x 軸の節点座標。厳密な昇順または降順の行・列ベクトル。",
+);
+const Y_DATA: ArgumentHelp = required(
+    "y_data",
+    "y 軸の節点座標（2 点以上、厳密な昇順または降順の行・列ベクトル）。",
+);
+const Z_DATA: ArgumentHelp = required(
+    "z_data",
+    "z 軸の節点座標（2 点以上、厳密な昇順または降順の行・列ベクトル）。",
+);
 const EXTRAPOLATION: ArgumentHelp = optional(
     "extrapolation",
     "範囲外の処理 error（既定、#N/A）、clamp（端点に制限）、linear（外挿）。nearest と linear の併用不可。",
@@ -378,7 +390,10 @@ pub(crate) fn validate_registrations() -> Result<(), String> {
                 || !valid_help(help)
                 || (optional_seen && !arg.optional)
             {
-                return Err(format!("Invalid Excel argument: {}.{}", info.name, arg.name));
+                return Err(format!(
+                    "Invalid Excel argument: {}.{}",
+                    info.name, arg.name
+                ));
             }
             optional_seen |= arg.optional;
         }
@@ -394,9 +409,18 @@ mod tests {
     fn all_registrations_have_valid_help() {
         validate_registrations().unwrap();
         assert_eq!(REGISTRATIONS.len(), 36);
-        let isa = REGISTRATIONS.iter().find(|f| f.name == "AEROLIB.ISA").unwrap();
-        assert_eq!(isa.argument_names(), "altitude, unit, altitude_type, delta_t");
-        assert_eq!(isa.arguments.iter().map(|a| a.optional).collect::<Vec<_>>(), [false, true, true, true]);
+        let isa = REGISTRATIONS
+            .iter()
+            .find(|f| f.name == "AEROLIB.ISA")
+            .unwrap();
+        assert_eq!(
+            isa.argument_names(),
+            "altitude, unit, altitude_type, delta_t"
+        );
+        assert_eq!(
+            isa.arguments.iter().map(|a| a.optional).collect::<Vec<_>>(),
+            [false, true, true, true]
+        );
         assert_eq!(isa.argument_help().last(), Some(&""));
     }
 }
