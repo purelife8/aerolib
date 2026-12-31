@@ -96,8 +96,9 @@ The adapter uses [xll-rs](https://crates.io/crates/xll-rs) for Excel registratio
 From the repository root, in PowerShell:
 
 ```powershell
-cargo build --release -p aerolib-excel --target x86_64-pc-windows-msvc
+cargo build --release -p aerolib-excel --lib --target x86_64-pc-windows-msvc
 Copy-Item target/x86_64-pc-windows-msvc/release/aerolib_excel.dll target/x86_64-pc-windows-msvc/release/aerolib.xll
+cargo run --release -p aerolib-excel --bin generate-intellisense --target x86_64-pc-windows-msvc -- target/x86_64-pc-windows-msvc/release/aerolib.IntelliSense.xml
 ```
 
 In 64-bit desktop Excel, select File > Options > Add-ins > Manage Excel Add-ins >
@@ -136,6 +137,40 @@ explicit lengths and x-fastest flattened values. Invalid query cells produce
 individual Excel errors. Structural errors invalidate the entire function.
 Windows CI exercises XLOPER12 ABI wrappers and memory cleanup; actual Excel
 registration, recalculation and spill behavior require a manual GUI test.
+
+### Function help and optional in-cell IntelliSense
+
+All 36 XLL functions register Japanese function and argument descriptions with
+Excel's Function Arguments dialog. Type the function name (for example
+`=AEROLIB.ISA`) and press Ctrl+A, or select it from Insert Function (fx).
+Descriptions include units, valid options, defaults and array layouts.
+
+For tooltips while editing a formula, optionally install the separate
+[Excel-DNA IntelliSense](https://github.com/Excel-DNA/IntelliSense/releases)
+64-bit add-in (`ExcelDna.IntelliSense64.xll`), following your organization's
+add-in security policies. Keep the generated XML beside aerolib's XLL:
+
+```text
+aerolib-xll-windows-x64/
+  aerolib.xll
+  aerolib.IntelliSense.xml
+```
+
+Both files are included in the Windows XLL CI artifact. Load the IntelliSense
+add-in and aerolib in Excel; type `=AEROLIB.ISA(` to see the argument help
+(the XML marks optional arguments using square brackets). The separate
+IntelliSense add-in is not bundled or required for numerical calculations
+or the standard Function Arguments dialog. Keep the XML basename identical
+to the XLL basename, even if you rename the XLL.
+
+The [official IntelliSense usage instructions](https://github.com/Excel-DNA/IntelliSense/wiki/Usage-Instructions)
+describe this external XML format. The standalone Rust generator and XLL
+registration use a single metadata table, `crates/excel/src/function_help.rs`.
+The generator also works on Linux, without Excel or the Windows toolchain:
+
+```sh
+cargo run -p aerolib-excel --bin generate-intellisense -- aerolib.IntelliSense.xml
+```
 
 ### ISA temperature offset
 
@@ -182,7 +217,7 @@ node tests/smoke.cjs
 ## Build artifacts
 
 The GitHub Actions workflow checks the Rust core and builds/tests Python wheels
-and a WASM module. It also builds the 64-bit Windows Excel add-in. Download
+and a WASM module. It also builds the 64-bit Windows Excel add-in and its IntelliSense XML. Download
 artifacts from a completed Actions run; installing into Excel is a manual test.
 
 This is an initial implementation under development, not a production release. Nothing is published

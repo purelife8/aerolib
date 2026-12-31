@@ -2,10 +2,13 @@
 //! into values; each result owns its cells until xlAutoFree12 is called.
 #![cfg(all(windows, target_arch = "x86_64"))]
 
+mod function_help;
+
 use aerolib_core::atmosphere;
 use aerolib_core::binding::{Options, Scalar};
 use aerolib_core::interpolation::{Extrapolation, GridInterpolator, Interpolator1D};
 use aerolib_core::AeroError;
+use function_help::{validate_registrations, REGISTRATIONS};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use xll_rs::convert::build_multi;
 pub use xll_rs::memory::xlAutoFree12;
@@ -467,229 +470,24 @@ udf!(
     }
 );
 
-// Registration is explicit because every query accepts a scalar or XLOPER12
-// array, including arrays of mixed value and error cells.
-const REGISTRATIONS: &[(&str, &str, &str, &str)] = &[
-    (
-        "xl_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.PRESSURE_RATIO",
-        "mach, gamma",
-    ),
-    (
-        "xl_temperature_ratio",
-        "QQQ$",
-        "AEROLIB.TEMPERATURE_RATIO",
-        "mach, gamma",
-    ),
-    (
-        "xl_density_ratio",
-        "QQQ$",
-        "AEROLIB.DENSITY_RATIO",
-        "mach, gamma",
-    ),
-    ("xl_area_ratio", "QQQ$", "AEROLIB.AREA_RATIO", "mach, gamma"),
-    (
-        "xl_dynamic_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.DYNAMIC_PRESSURE_RATIO",
-        "mach, gamma",
-    ),
-    (
-        "xl_mass_flow_parameter",
-        "QQQ$",
-        "AEROLIB.MASS_FLOW_PARAMETER",
-        "mach, gamma",
-    ),
-    (
-        "xl_mach_from_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_PRESSURE_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_mach_from_temperature_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_TEMPERATURE_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_mach_from_density_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_DENSITY_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_mach_from_dynamic_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_DYNAMIC_PRESSURE_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_critical_pressure_coefficient",
-        "QQQ$",
-        "AEROLIB.CRITICAL_PRESSURE_COEFFICIENT",
-        "mach_inf, gamma",
-    ),
-    (
-        "xl_dynamic_pressure",
-        "QQQQ$",
-        "AEROLIB.DYNAMIC_PRESSURE",
-        "pressure, mach, gamma",
-    ),
-    (
-        "xl_total_pressure",
-        "QQQQ$",
-        "AEROLIB.TOTAL_PRESSURE",
-        "pressure, mach, gamma",
-    ),
-    (
-        "xl_static_pressure",
-        "QQQQ$",
-        "AEROLIB.STATIC_PRESSURE",
-        "total_pressure, mach, gamma",
-    ),
-    (
-        "xl_total_temperature",
-        "QQQQ$",
-        "AEROLIB.TOTAL_TEMPERATURE",
-        "temperature, mach, gamma",
-    ),
-    (
-        "xl_static_temperature",
-        "QQQQ$",
-        "AEROLIB.STATIC_TEMPERATURE",
-        "total_temperature, mach, gamma",
-    ),
-    (
-        "xl_pressure_coefficient",
-        "QQQQ$",
-        "AEROLIB.PRESSURE_COEFFICIENT",
-        "mach_inf, mach_local, gamma",
-    ),
-    (
-        "xl_isa_temperature",
-        "QQQQQ$",
-        "AEROLIB.ISA_TEMPERATURE",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_pressure",
-        "QQQQQ$",
-        "AEROLIB.ISA_PRESSURE",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_density",
-        "QQQQQ$",
-        "AEROLIB.ISA_DENSITY",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_speed_of_sound",
-        "QQQQQ$",
-        "AEROLIB.ISA_SPEED_OF_SOUND",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_dynamic_viscosity",
-        "QQQQQ$",
-        "AEROLIB.ISA_DYNAMIC_VISCOSITY",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_kinematic_viscosity",
-        "QQQQQ$",
-        "AEROLIB.ISA_KINEMATIC_VISCOSITY",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_thermal_conductivity",
-        "QQQQQ$",
-        "AEROLIB.ISA_THERMAL_CONDUCTIVITY",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_sonic_unit_reynolds_number",
-        "QQQQQ$",
-        "AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa_pressure_altitude",
-        "QQQ$",
-        "AEROLIB.ISA_PRESSURE_ALTITUDE",
-        "pressure, unit",
-    ),
-    (
-        "xl_geometric_to_geopotential",
-        "QQQ$",
-        "AEROLIB.GEOMETRIC_TO_GEOPOTENTIAL",
-        "altitude, unit",
-    ),
-    (
-        "xl_geopotential_to_geometric",
-        "QQQ$",
-        "AEROLIB.GEOPOTENTIAL_TO_GEOMETRIC",
-        "altitude, unit",
-    ),
-    (
-        "xl_speed_of_sound",
-        "QQQQ$",
-        "AEROLIB.SPEED_OF_SOUND",
-        "temperature, gamma, gas_constant",
-    ),
-    (
-        "xl_mach_from_area_ratio",
-        "QQQQ$",
-        "AEROLIB.MACH_FROM_AREA_RATIO",
-        "ratio, branch, gamma",
-    ),
-    (
-        "xl_isa_reynolds_number",
-        "QQQQQQQ$",
-        "AEROLIB.ISA_REYNOLDS_NUMBER",
-        "altitude, mach, length, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_isa",
-        "QQQQQ$",
-        "AEROLIB.ISA",
-        "altitude, unit, altitude_type, delta_t",
-    ),
-    (
-        "xl_interp1d",
-        "QQQQQQ$",
-        "AEROLIB.INTERP1D",
-        "x_query, x_data, y_data, method, extrapolation",
-    ),
-    (
-        "xl_interp2d",
-        "QQQQQQQ$",
-        "AEROLIB.INTERP2D",
-        "x, y, x_data, y_data, values, extrapolation",
-    ),
-    (
-        "xl_interp3d",
-        "QQQQQQQQQ$",
-        "AEROLIB.INTERP3D",
-        "x, y, z, x_data, y_data, z_data, values, extrapolation",
-    ),
-    (
-        "xl_interpn",
-        "QQQQQQ$",
-        "AEROLIB.INTERPN",
-        "query_points, grid_axes, axis_lengths, values, extrapolation",
-    ),
-];
-
 #[no_mangle]
 pub extern "system" fn xlAutoOpen() -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
+        if validate_registrations().is_err() {
+            return 0;
+        }
         let reg = Reg::new();
-        for &(symbol, types, name, args) in REGISTRATIONS {
+        for info in REGISTRATIONS {
             if reg
-                .add(symbol, types, name, args, "Aerolib", name, &[])
+                .add(
+                    info.symbol,
+                    info.types,
+                    info.name,
+                    &info.argument_names(),
+                    "Aerolib",
+                    info.description,
+                    &info.argument_help(),
+                )
                 .is_err()
             {
                 return 0;
