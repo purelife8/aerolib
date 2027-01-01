@@ -60,10 +60,13 @@ def package(artifacts: Path, output: Path, root: Path) -> None:
             metadata = archive.read(dist_info + "METADATA").decode("utf-8")
             require(f"Version: {version}\n" in metadata, "Unexpected wheel version")
             require("License-Expression: MIT" in metadata, "Missing MIT license metadata")
+            # Git checkout on Windows may use CRLF; require identical
+            # license content after normalizing only the line endings.
             require(
                 any(
                     name.startswith(dist_info + "licenses/")
-                    and archive.read(name) == license_bytes
+                    and archive.read(name).replace(b"\r\n", b"\n")
+                    == license_bytes.replace(b"\r\n", b"\n")
                     for name in archive.namelist()
                 ),
                 "Missing MIT license text in wheel",
