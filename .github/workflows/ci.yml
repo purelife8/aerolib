@@ -4,6 +4,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v0.1.0); leave empty for CI only. Releases run on main."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -18,6 +24,13 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy -p aerolib-core --all-targets -- -D warnings
       - run: cargo test -p aerolib-core
+      - run: cargo test -p aerolib-excel --bin generate-intellisense
+      - run: python3 scripts/collect_notices.py dist/THIRD_PARTY_NOTICES.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-notices
+          path: dist/THIRD_PARTY_NOTICES.txt
+          if-no-files-found: error
   python:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -47,12 +60,26 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup update stable
       - run: cargo test -p aerolib-excel --target x86_64-pc-windows-msvc
-      - run: cargo build --release -p aerolib-excel --target x86_64-pc-windows-msvc
+      - run: cargo build --release -p aerolib-excel --lib --target x86_64-pc-windows-msvc
       - run: Copy-Item target/x86_64-pc-windows-msvc/release/aerolib_excel.dll target/x86_64-pc-windows-msvc/release/aerolib.xll
+      - name: Generate and validate IntelliSense XML
+        shell: pwsh
+        run: |
+          $path = "target/x86_64-pc-windows-msvc/release/aerolib.IntelliSense.xml"
+          cargo run --release -p aerolib-excel --bin generate-intellisense --target x86_64-pc-windows-msvc -- $path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $xml = [xml](Get-Content -LiteralPath $path -Raw -Encoding UTF8)
+          $namespace = @{ i = "http://schemas.excel-dna.net/intellisense/1.0" }
+          $functions = @(Select-Xml -Xml $xml -Namespace $namespace -XPath "/i:IntelliSense/i:FunctionInfo/i:Function")
+          if ($functions.Count -ne 36) { throw "Expected 36 function help entries" }
+          $isa = Select-Xml -Xml $xml -Namespace $namespace -XPath '//i:Function[@Name="AEROLIB.ISA"]/i:Argument[@Name="[delta_t]"]'
+          if (-not $isa) { throw "Missing optional ISA delta_t help" }
       - uses: actions/upload-artifact@v4
         with:
           name: aerolib-xll-windows-x64
-          path: target/x86_64-pc-windows-msvc/release/aerolib.xll
+          path: |
+            target/x86_64-pc-windows-msvc/release/aerolib.xll
+            target/x86_64-pc-windows-msvc/release/aerolib.IntelliSense.xml
           if-no-files-found: error
   wasm:
     runs-on: ubuntu-latest
@@ -77,3 +104,61 @@ jobs:
             crates/wasm/index.html
             crates/wasm/pkg/
           if-no-files-found: error
+
+  package:
+    needs: [core, python, excel, wasm]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - run: python scripts/package_release.py artifacts release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release/
+          if-no-files-found: error
+
+  release:
+    # Publish only on an explicit manual dispatch of main, after all tests.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: aerolib-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag=$(python -c 'import tomllib; print("v" + tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          if [[ "$REQUESTED_TAG" != "$tag" || ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Requested tag must match the stable workspace version: $tag" >&2
+            exit 1
+          fi
+          existing=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [[ -n "$existing" ]] || gh release view "$tag" >/dev/null 2>&1; then
+            echo "Tag or release already exists: $tag" >&2
+            exit 1
+          fi
+          (cd release && sha256sum --check SHA256SUMS.txt)
+          gh release create "$tag" --target "$GITHUB_SHA" --title "aerolib $tag" \
+            --notes-file "docs/releases/$tag.md" release/*

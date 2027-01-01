@@ -12,6 +12,7 @@ pub struct Options {
     pub altitude_type: AltitudeType,
     pub unit: AltitudeUnit,
     pub length: f64,
+    pub delta_t: f64,
 }
 
 impl Default for Options {
@@ -23,6 +24,7 @@ impl Default for Options {
             altitude_type: AltitudeType::Geopotential,
             unit: AltitudeUnit::Metres,
             length: 1.0,
+            delta_t: 0.0,
         }
     }
 }
@@ -87,6 +89,7 @@ impl Scalar {
         let g = options.gamma;
         let h = options.unit.to_metres(x);
         let kind = options.altitude_type;
+        let delta_t = options.delta_t;
         match self {
             Self::PressureRatio => Ok(iso::pressure_ratio(x, g)?),
             Self::TemperatureRatio => iso::temperature_ratio(x, g),
@@ -113,15 +116,23 @@ impl Scalar {
             ),
             Self::PressureCoefficient => iso::pressure_coefficient(x, y, g),
             Self::CriticalPressureCoefficient => iso::critical_pressure_coefficient(x, g),
-            Self::IsaTemperature => isa::isa_temperature(h, kind),
-            Self::IsaPressure => isa::isa_pressure(h, kind),
-            Self::IsaDensity => isa::isa_density(h, kind),
-            Self::IsaSpeedOfSound => isa::isa_speed_of_sound(h, kind),
-            Self::IsaDynamicViscosity => isa::isa_dynamic_viscosity(h, kind),
-            Self::IsaKinematicViscosity => isa::isa_kinematic_viscosity(h, kind),
-            Self::IsaThermalConductivity => isa::isa_thermal_conductivity(h, kind),
-            Self::IsaSonicUnitReynoldsNumber => isa::isa_sonic_unit_reynolds_number(h, kind),
-            Self::IsaReynoldsNumber => isa::isa_reynolds_number(h, y, options.length, kind),
+            Self::IsaTemperature => isa::isa_temperature_with_delta_t(h, kind, delta_t),
+            Self::IsaPressure => isa::isa_pressure_with_delta_t(h, kind, delta_t),
+            Self::IsaDensity => isa::isa_density_with_delta_t(h, kind, delta_t),
+            Self::IsaSpeedOfSound => isa::isa_speed_of_sound_with_delta_t(h, kind, delta_t),
+            Self::IsaDynamicViscosity => isa::isa_dynamic_viscosity_with_delta_t(h, kind, delta_t),
+            Self::IsaKinematicViscosity => {
+                isa::isa_kinematic_viscosity_with_delta_t(h, kind, delta_t)
+            }
+            Self::IsaThermalConductivity => {
+                isa::isa_thermal_conductivity_with_delta_t(h, kind, delta_t)
+            }
+            Self::IsaSonicUnitReynoldsNumber => {
+                isa::isa_sonic_unit_reynolds_number_with_delta_t(h, kind, delta_t)
+            }
+            Self::IsaReynoldsNumber => {
+                isa::isa_reynolds_number_with_delta_t(h, y, options.length, kind, delta_t)
+            }
             Self::IsaPressureAltitude => crate::finite(
                 options
                     .unit

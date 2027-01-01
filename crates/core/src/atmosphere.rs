@@ -131,6 +131,25 @@ fn geopotential(altitude: f64, kind: AltitudeType) -> Result<f64> {
 }
 
 pub fn isa(altitude: f64, kind: AltitudeType) -> Result<AtmosphereState> {
+    isa_with_delta_t(altitude, kind, 0.0)
+}
+
+/// Validate a scalar temperature offset in kelvins, including for empty batches.
+pub fn validate_delta_t(delta_t: f64) -> Result<()> {
+    if !delta_t.is_finite() {
+        return Err(AeroError::DomainError("delta_t must be finite"));
+    }
+    Ok(())
+}
+
+/// ISA state at the reference pressure altitude, with a temperature offset in K.
+/// Pressure remains the ISA pressure, including for geometric altitude input.
+pub fn isa_with_delta_t(
+    altitude: f64,
+    kind: AltitudeType,
+    delta_t: f64,
+) -> Result<AtmosphereState> {
+    validate_delta_t(delta_t)?;
     let h = geopotential(altitude, kind)?;
     let mut t = SEA_LEVEL_TEMPERATURE;
     let mut p = SEA_LEVEL_PRESSURE;
@@ -141,12 +160,18 @@ pub fn isa(altitude: f64, kind: AltitudeType) -> Result<AtmosphereState> {
             break;
         }
     }
+    // Apply the offset after computing the standard temperature and pressure.
+    t += delta_t;
+    positive(
+        t,
+        "ISA temperature plus delta_t must be positive and finite",
+    )?;
     let density = p / (AIR_GAS_CONSTANT * t);
     let speed_of_sound = (DEFAULT_GAMMA * AIR_GAS_CONSTANT * t).sqrt();
     let dynamic_viscosity = 1.458e-6 * t.powf(1.5) / (t + 110.4);
     let kinematic_viscosity = dynamic_viscosity / density;
     let thermal_conductivity = 2.648151e-3 * t.powf(1.5) / (t + 245.4 * 10.0_f64.powf(-12.0 / t));
-    Ok(AtmosphereState {
+    let state = AtmosphereState {
         temperature: t,
         pressure: p,
         density,
@@ -155,24 +180,54 @@ pub fn isa(altitude: f64, kind: AltitudeType) -> Result<AtmosphereState> {
         kinematic_viscosity,
         thermal_conductivity,
         sonic_unit_reynolds_number: speed_of_sound / kinematic_viscosity,
-    })
+    };
+    if state.as_array().iter().any(|v| !v.is_finite() || *v <= 0.0) {
+        return Err(AeroError::NumericalError(
+            "ISA properties must be finite and positive",
+        ));
+    }
+    Ok(state)
 }
 
 macro_rules! property {
-    ($function:ident, $field:ident) => {
+    ($function:ident, $with_delta_t:ident, $field:ident) => {
         pub fn $function(altitude: f64, kind: AltitudeType) -> Result<f64> {
             Ok(isa(altitude, kind)?.$field)
         }
+
+        pub fn $with_delta_t(altitude: f64, kind: AltitudeType, delta_t: f64) -> Result<f64> {
+            Ok(isa_with_delta_t(altitude, kind, delta_t)?.$field)
+        }
     };
 }
-property!(isa_temperature, temperature);
-property!(isa_pressure, pressure);
-property!(isa_density, density);
-property!(isa_speed_of_sound, speed_of_sound);
-property!(isa_dynamic_viscosity, dynamic_viscosity);
-property!(isa_kinematic_viscosity, kinematic_viscosity);
-property!(isa_thermal_conductivity, thermal_conductivity);
-property!(isa_sonic_unit_reynolds_number, sonic_unit_reynolds_number);
+property!(isa_temperature, isa_temperature_with_delta_t, temperature);
+property!(isa_pressure, isa_pressure_with_delta_t, pressure);
+property!(isa_density, isa_density_with_delta_t, density);
+property!(
+    isa_speed_of_sound,
+    isa_speed_of_sound_with_delta_t,
+    speed_of_sound
+);
+property!(
+    isa_dynamic_viscosity,
+    isa_dynamic_viscosity_with_delta_t,
+    dynamic_viscosity
+);
+property!(
+    isa_kinematic_viscosity,
+    isa_kinematic_viscosity_with_delta_t,
+    kinematic_viscosity
+);
+property!(
+    isa_thermal_conductivity,
+    isa_thermal_conductivity_with_delta_t,
+    thermal_conductivity
+);
+property!(
+    isa_sonic_unit_reynolds_number,
+    isa_sonic_unit_reynolds_number_with_delta_t,
+    sonic_unit_reynolds_number
+);
 
 pub fn isa_reynolds_number(
     altitude: f64,
@@ -180,13 +235,23 @@ pub fn isa_reynolds_number(
     length: f64,
     kind: AltitudeType,
 ) -> Result<f64> {
+    isa_reynolds_number_with_delta_t(altitude, mach, length, kind, 0.0)
+}
+
+pub fn isa_reynolds_number_with_delta_t(
+    altitude: f64,
+    mach: f64,
+    length: f64,
+    kind: AltitudeType,
+    delta_t: f64,
+) -> Result<f64> {
     positive(length, "length must be finite and positive")?;
     if !mach.is_finite() || mach < 0.0 {
         return Err(AeroError::DomainError(
             "Mach must be finite and non-negative",
         ));
     }
-    finite(isa_sonic_unit_reynolds_number(altitude, kind)? * mach * length)
+    finite(isa_sonic_unit_reynolds_number_with_delta_t(altitude, kind, delta_t)? * mach * length)
 }
 
 /// ISA pressure altitude, in geopotential metres.

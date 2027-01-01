@@ -32,6 +32,7 @@ dd {margin:0; font-variant-numeric:tabular-nums}
 <label>高度 <input id="altitude" type="number" value="10000" disabled></label>
 <label>単位 <select id="unit" disabled><option value="m">m</option><option value="ft">ft</option></select></label>
 <label>高度の種類 <select id="kind" disabled><option value="geopotential">ジオポテンシャル高度</option><option value="geometric">幾何高度</option></select></label>
+<label>ISA温度偏差 ΔT [K]（省略時: 0、圧力はISAの値） <input id="delta-t" type="number" step="any" placeholder="0" disabled></label>
 <output id="atmo" aria-live="polite">—</output>
 </section>
 <section>
@@ -75,7 +76,8 @@ try {
     ];
   });
   const atmo = () => run($("atmo"), () => {
-    const state=api.isa($("altitude").valueAsNumber,$("unit").value,$("kind").value);
+    const deltaT = $("delta-t").value === "" && !$("delta-t").validity.badInput ? undefined : $("delta-t").valueAsNumber;
+    const state=api.isa($("altitude").valueAsNumber,$("unit").value,$("kind").value,deltaT);
     return [
       ["温度 [K]",state.temperature],["圧力 [Pa]",state.pressure],["密度 [kg/m³]",state.density],
       ["音速 [m/s]",state.speed_of_sound],["粘性係数 [Pa·s]",state.dynamic_viscosity],
@@ -85,7 +87,7 @@ try {
   });
   const vector=id=>Float64Array.from($(id).value.split(",").map(s=>{if(!s.trim())throw new Error("空白データがあります");return Number(s);}));
   const interp=()=>run($("interp"),()=>[["補間値",api.interp1d($("query").valueAsNumber,vector("xs"),vector("ys"),$("method").value,$("extrap").value)]]);
-  for (const [ids,fn] of [[["mach","gamma"],flow],[["altitude","unit","kind"],atmo],[["xs","ys","query","method","extrap"],interp]]) {
+  for (const [ids,fn] of [[["mach","gamma"],flow],[["altitude","unit","kind","delta-t"],atmo],[["xs","ys","query","method","extrap"],interp]]) {
     for (const id of ids) {$(id).disabled=false; $(id).addEventListener("input",fn);}
     fn();
   }

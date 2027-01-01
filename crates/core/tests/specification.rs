@@ -160,6 +160,105 @@ fn atmosphere_values_and_roundtrip() {
 }
 
 #[test]
+fn atmosphere_temperature_offset() {
+    use aerolib_core::binding::{Options, Scalar};
+
+    let k = AltitudeType::Geopotential;
+    for h in [-2000.0, 0.0, 10000.0, 11000.0, 20000.0, 80000.0] {
+        let standard = isa::isa(h, k).unwrap();
+        assert_eq!(isa::isa_with_delta_t(h, k, 0.0).unwrap(), standard);
+        for delta_t in [-15.0, 15.0] {
+            let adjusted = isa::isa_with_delta_t(h, k, delta_t).unwrap();
+            assert_eq!(adjusted.pressure, standard.pressure);
+            assert_eq!(adjusted.temperature, standard.temperature + delta_t);
+            close(
+                isa::isa_pressure_altitude(adjusted.pressure).unwrap(),
+                h,
+                1e-10,
+            );
+            close(
+                isa::isa_reynolds_number_with_delta_t(h, 0.8, 2.0, k, delta_t).unwrap(),
+                adjusted.sonic_unit_reynolds_number * 1.6,
+                1e-12,
+            );
+        }
+    }
+
+    let fields = [
+        Scalar::IsaTemperature,
+        Scalar::IsaPressure,
+        Scalar::IsaDensity,
+        Scalar::IsaSpeedOfSound,
+        Scalar::IsaDynamicViscosity,
+        Scalar::IsaKinematicViscosity,
+        Scalar::IsaThermalConductivity,
+        Scalar::IsaSonicUnitReynoldsNumber,
+    ];
+    for (delta_t, expected) in [
+        (
+            -15.0,
+            [
+                208.15,
+                26436.2425926916,
+                0.4424471683103818,
+                289.22323012977364,
+                1.3744993455570473e-5,
+                3.10658411671158e-5,
+                0.018798450972311472,
+                9310008.010854242,
+            ],
+        ),
+        (
+            15.0,
+            [
+                238.15,
+                26436.2425926916,
+                0.386711644273802,
+                309.3643440778203,
+                1.5373342953839427e-5,
+                3.9754021326946894e-5,
+                0.021311722633482192,
+                7781963.528507758,
+            ],
+        ),
+    ] {
+        let state = isa::isa_with_delta_t(10000.0, k, delta_t).unwrap();
+        let options = Options {
+            delta_t,
+            ..Options::default()
+        };
+        for ((actual, expected), op) in state.as_array().into_iter().zip(expected).zip(fields) {
+            close(actual / expected, 1.0, 1e-12);
+            assert_eq!(op.evaluate(&[10000.0], options).unwrap(), actual);
+        }
+        close(
+            state.sonic_unit_reynolds_number,
+            state.speed_of_sound / state.kinematic_viscosity,
+            1e-12,
+        );
+        let h = isa::geopotential_to_geometric(10000.0).unwrap();
+        let geometric = isa::isa_with_delta_t(h, AltitudeType::Geometric, delta_t).unwrap();
+        for (actual, expected) in geometric.as_array().into_iter().zip(state.as_array()) {
+            close(actual / expected, 1.0, 1e-12);
+        }
+    }
+    for delta_t in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -288.15, -300.0] {
+        assert!(matches!(
+            isa::isa_with_delta_t(0.0, k, delta_t),
+            Err(AeroError::DomainError(_))
+        ));
+    }
+    assert!(matches!(
+        isa::isa_with_delta_t(0.0, k, f64::MAX),
+        Err(AeroError::NumericalError(_))
+    ));
+    assert!(matches!(
+        isa::isa_with_delta_t(80001.0, k, 15.0),
+        Err(AeroError::OutOfRange(_))
+    ));
+}
+
+#[test]
 fn interpolation_knots_linear_and_extrapolation() {
     let x = [-2.0, 0.0, 1.0, 3.0, 7.0];
     let y = x.map(|v| 2.0 * v + 1.0);

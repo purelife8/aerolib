@@ -44,7 +44,13 @@ fn gas(gamma: Option<f64>) -> Options {
     }
 }
 
-fn atmosphere_options(unit: Option<String>, kind: Option<String>) -> Result<Options, JsValue> {
+fn atmosphere_options(
+    unit: Option<String>,
+    kind: Option<String>,
+    delta_t: Option<f64>,
+) -> Result<Options, JsValue> {
+    let delta_t = delta_t.unwrap_or(0.0);
+    atmosphere::validate_delta_t(delta_t).map_err(|e| failure(e, None))?;
     Ok(Options {
         unit: unit
             .as_deref()
@@ -56,6 +62,7 @@ fn atmosphere_options(unit: Option<String>, kind: Option<String>) -> Result<Opti
             .unwrap_or("geopotential")
             .parse()
             .map_err(|e| failure(e, None))?,
+        delta_t,
         ..Options::default()
     })
 }
@@ -318,11 +325,12 @@ pub fn isa_temperature(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaTemperature,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -331,11 +339,12 @@ pub fn isa_temperature_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaTemperature,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -344,11 +353,12 @@ pub fn isa_pressure(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaPressure,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -357,11 +367,12 @@ pub fn isa_pressure_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaPressure,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -370,11 +381,12 @@ pub fn isa_density(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaDensity,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -383,11 +395,12 @@ pub fn isa_density_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaDensity,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -396,11 +409,12 @@ pub fn isa_speed_of_sound(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaSpeedOfSound,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -409,11 +423,12 @@ pub fn isa_speed_of_sound_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaSpeedOfSound,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -422,11 +437,12 @@ pub fn isa_dynamic_viscosity(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaDynamicViscosity,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -435,11 +451,12 @@ pub fn isa_dynamic_viscosity_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaDynamicViscosity,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -448,11 +465,12 @@ pub fn isa_kinematic_viscosity(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaKinematicViscosity,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -461,11 +479,12 @@ pub fn isa_kinematic_viscosity_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaKinematicViscosity,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -474,11 +493,12 @@ pub fn isa_thermal_conductivity(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaThermalConductivity,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -487,11 +507,12 @@ pub fn isa_thermal_conductivity_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaThermalConductivity,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -500,11 +521,12 @@ pub fn isa_sonic_unit_reynolds_number(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
     evaluate(
         Scalar::IsaSonicUnitReynoldsNumber,
         &[altitude],
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -513,11 +535,12 @@ pub fn isa_sonic_unit_reynolds_number_batch(
     queries: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     batch(
         Scalar::IsaSonicUnitReynoldsNumber,
         queries,
-        atmosphere_options(unit, altitude_type)?,
+        atmosphere_options(unit, altitude_type, delta_t)?,
     )
 }
 
@@ -526,7 +549,7 @@ pub fn isa_pressure_altitude(pressure: f64, unit: Option<String>) -> Result<f64,
     evaluate(
         Scalar::IsaPressureAltitude,
         &[pressure],
-        atmosphere_options(unit, None)?,
+        atmosphere_options(unit, None, None)?,
     )
 }
 
@@ -538,7 +561,7 @@ pub fn isa_pressure_altitude_batch(
     batch(
         Scalar::IsaPressureAltitude,
         queries,
-        atmosphere_options(unit, None)?,
+        atmosphere_options(unit, None, None)?,
     )
 }
 
@@ -547,7 +570,7 @@ pub fn geometric_to_geopotential(altitude: f64, unit: Option<String>) -> Result<
     evaluate(
         Scalar::GeometricToGeopotential,
         &[altitude],
-        atmosphere_options(unit, None)?,
+        atmosphere_options(unit, None, None)?,
     )
 }
 
@@ -559,7 +582,7 @@ pub fn geometric_to_geopotential_batch(
     batch(
         Scalar::GeometricToGeopotential,
         queries,
-        atmosphere_options(unit, None)?,
+        atmosphere_options(unit, None, None)?,
     )
 }
 
@@ -568,7 +591,7 @@ pub fn geopotential_to_geometric(altitude: f64, unit: Option<String>) -> Result<
     evaluate(
         Scalar::GeopotentialToGeometric,
         &[altitude],
-        atmosphere_options(unit, None)?,
+        atmosphere_options(unit, None, None)?,
     )
 }
 
@@ -580,7 +603,7 @@ pub fn geopotential_to_geometric_batch(
     batch(
         Scalar::GeopotentialToGeometric,
         queries,
-        atmosphere_options(unit, None)?,
+        atmosphere_options(unit, None, None)?,
     )
 }
 
@@ -591,8 +614,9 @@ pub fn isa_reynolds_number(
     length: Option<f64>,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<f64, JsValue> {
-    let mut options = atmosphere_options(unit, altitude_type)?;
+    let mut options = atmosphere_options(unit, altitude_type, delta_t)?;
     options.length = length.unwrap_or(1.0);
     evaluate(Scalar::IsaReynoldsNumber, &[altitude, mach], options)
 }
@@ -603,8 +627,9 @@ pub fn isa_reynolds_number_batch(
     length: Option<f64>,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
-    let mut options = atmosphere_options(unit, altitude_type)?;
+    let mut options = atmosphere_options(unit, altitude_type, delta_t)?;
     options.length = length.unwrap_or(1.0);
     batch(Scalar::IsaReynoldsNumber, queries, options)
 }
@@ -625,10 +650,12 @@ pub fn isa(
     altitude: f64,
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<JsValue, JsValue> {
-    let o = atmosphere_options(unit, altitude_type)?;
-    let state = atmosphere::isa(o.unit.to_metres(altitude), o.altitude_type)
-        .map_err(|e| failure(e, None))?;
+    let o = atmosphere_options(unit, altitude_type, delta_t)?;
+    let state =
+        atmosphere::isa_with_delta_t(o.unit.to_metres(altitude), o.altitude_type, o.delta_t)
+            .map_err(|e| failure(e, None))?;
     let object = Object::new();
     for (key, value) in FIELDS.into_iter().zip(state.as_array()) {
         Reflect::set(&object, &JsValue::from_str(key), &JsValue::from_f64(value))?;
@@ -642,12 +669,14 @@ pub fn isa_batch(
     altitudes: &[f64],
     unit: Option<String>,
     altitude_type: Option<String>,
+    delta_t: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
-    let o = atmosphere_options(unit, altitude_type)?;
+    let o = atmosphere_options(unit, altitude_type, delta_t)?;
     let mut result = Vec::new();
     for (i, &altitude) in altitudes.iter().enumerate() {
-        let state = atmosphere::isa(o.unit.to_metres(altitude), o.altitude_type)
-            .map_err(|e| failure(e, Some(i)))?;
+        let state =
+            atmosphere::isa_with_delta_t(o.unit.to_metres(altitude), o.altitude_type, o.delta_t)
+                .map_err(|e| failure(e, Some(i)))?;
         result.extend_from_slice(&state.as_array());
     }
     Ok(result)

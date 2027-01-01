@@ -2,10 +2,13 @@
 //! into values; each result owns its cells until xlAutoFree12 is called.
 #![cfg(all(windows, target_arch = "x86_64"))]
 
+mod function_help;
+
 use aerolib_core::atmosphere;
 use aerolib_core::binding::{Options, Scalar};
 use aerolib_core::interpolation::{Extrapolation, GridInterpolator, Interpolator1D};
 use aerolib_core::AeroError;
+use function_help::{validate_registrations, REGISTRATIONS};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use xll_rs::convert::build_multi;
 pub use xll_rs::memory::xlAutoFree12;
@@ -156,12 +159,13 @@ fn gas(gamma: &XLOPER12) -> XResult<Options> {
     Ok(options)
 }
 
-fn isa_options(unit: &XLOPER12, altitude_type: &XLOPER12) -> XResult<Options> {
+fn isa_options(unit: &XLOPER12, altitude_type: &XLOPER12, delta_t: &XLOPER12) -> XResult<Options> {
     Ok(Options {
         unit: text(unit, Some("m"))?.parse().map_err(error_code)?,
         altitude_type: text(altitude_type, Some("geopotential"))?
             .parse()
             .map_err(error_code)?,
+        delta_t: optional_num(delta_t, 0.0)?,
         ..Options::default()
     })
 }
@@ -265,8 +269,8 @@ macro_rules! isa_unary {
     ($symbol:ident, $op:ident) => {
         udf!(
             $symbol,
-            (q, unit, kind),
-            scalar_query(Scalar::$op, &[q], isa_options(unit, kind)?)
+            (q, unit, kind, delta_t),
+            scalar_query(Scalar::$op, &[q], isa_options(unit, kind, delta_t)?)
         );
     };
 }
@@ -275,7 +279,11 @@ macro_rules! unit_unary {
         udf!(
             $symbol,
             (q, unit),
-            scalar_query(Scalar::$op, &[q], isa_options(unit, &XLOPER12::missing())?)
+            scalar_query(
+                Scalar::$op,
+                &[q],
+                isa_options(unit, &XLOPER12::missing(), &XLOPER12::missing())?
+            )
         );
     };
 }
@@ -335,9 +343,9 @@ udf!(xl_mach_from_area_ratio, (ratio, branch, gamma), {
 
 udf!(
     xl_isa_reynolds_number,
-    (altitude, mach, length, unit, kind),
+    (altitude, mach, length, unit, kind, delta_t),
     {
-        let mut options = isa_options(unit, kind)?;
+        let mut options = isa_options(unit, kind, delta_t)?;
         options.length = optional_num(length, options.length)?;
         if options.length <= 0.0 {
             return Err(XLERR_NUM);
@@ -346,8 +354,8 @@ udf!(
     }
 );
 
-udf!(xl_isa, (altitude, unit, kind), {
-    let options = isa_options(unit, kind)?;
+udf!(xl_isa, (altitude, unit, kind, delta_t), {
+    let options = isa_options(unit, kind, delta_t)?;
     let altitudes = Matrix::read(altitude)?;
     if altitudes.rows != 1 && altitudes.cols != 1 {
         return Err(XLERR_VALUE);
@@ -359,7 +367,12 @@ udf!(xl_isa, (altitude, unit, kind), {
         .map_err(|_| XLERR_NUM)?;
     for altitude in altitudes.cells {
         let state = number(altitude).and_then(|h| {
-            atmosphere::isa(options.unit.to_metres(h), options.altitude_type).map_err(error_code)
+            atmosphere::isa_with_delta_t(
+                options.unit.to_metres(h),
+                options.altitude_type,
+                options.delta_t,
+            )
+            .map_err(error_code)
         });
         match state {
             Ok(state) => result.extend(state.as_array().into_iter().map(XLOPER12::from_f64)),
@@ -457,229 +470,24 @@ udf!(
     }
 );
 
-// Registration is explicit because every query accepts a scalar or XLOPER12
-// array, including arrays of mixed value and error cells.
-const REGISTRATIONS: &[(&str, &str, &str, &str)] = &[
-    (
-        "xl_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.PRESSURE_RATIO",
-        "mach, gamma",
-    ),
-    (
-        "xl_temperature_ratio",
-        "QQQ$",
-        "AEROLIB.TEMPERATURE_RATIO",
-        "mach, gamma",
-    ),
-    (
-        "xl_density_ratio",
-        "QQQ$",
-        "AEROLIB.DENSITY_RATIO",
-        "mach, gamma",
-    ),
-    ("xl_area_ratio", "QQQ$", "AEROLIB.AREA_RATIO", "mach, gamma"),
-    (
-        "xl_dynamic_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.DYNAMIC_PRESSURE_RATIO",
-        "mach, gamma",
-    ),
-    (
-        "xl_mass_flow_parameter",
-        "QQQ$",
-        "AEROLIB.MASS_FLOW_PARAMETER",
-        "mach, gamma",
-    ),
-    (
-        "xl_mach_from_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_PRESSURE_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_mach_from_temperature_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_TEMPERATURE_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_mach_from_density_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_DENSITY_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_mach_from_dynamic_pressure_ratio",
-        "QQQ$",
-        "AEROLIB.MACH_FROM_DYNAMIC_PRESSURE_RATIO",
-        "ratio, gamma",
-    ),
-    (
-        "xl_critical_pressure_coefficient",
-        "QQQ$",
-        "AEROLIB.CRITICAL_PRESSURE_COEFFICIENT",
-        "mach_inf, gamma",
-    ),
-    (
-        "xl_dynamic_pressure",
-        "QQQQ$",
-        "AEROLIB.DYNAMIC_PRESSURE",
-        "pressure, mach, gamma",
-    ),
-    (
-        "xl_total_pressure",
-        "QQQQ$",
-        "AEROLIB.TOTAL_PRESSURE",
-        "pressure, mach, gamma",
-    ),
-    (
-        "xl_static_pressure",
-        "QQQQ$",
-        "AEROLIB.STATIC_PRESSURE",
-        "total_pressure, mach, gamma",
-    ),
-    (
-        "xl_total_temperature",
-        "QQQQ$",
-        "AEROLIB.TOTAL_TEMPERATURE",
-        "temperature, mach, gamma",
-    ),
-    (
-        "xl_static_temperature",
-        "QQQQ$",
-        "AEROLIB.STATIC_TEMPERATURE",
-        "total_temperature, mach, gamma",
-    ),
-    (
-        "xl_pressure_coefficient",
-        "QQQQ$",
-        "AEROLIB.PRESSURE_COEFFICIENT",
-        "mach_inf, mach_local, gamma",
-    ),
-    (
-        "xl_isa_temperature",
-        "QQQQ$",
-        "AEROLIB.ISA_TEMPERATURE",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_pressure",
-        "QQQQ$",
-        "AEROLIB.ISA_PRESSURE",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_density",
-        "QQQQ$",
-        "AEROLIB.ISA_DENSITY",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_speed_of_sound",
-        "QQQQ$",
-        "AEROLIB.ISA_SPEED_OF_SOUND",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_dynamic_viscosity",
-        "QQQQ$",
-        "AEROLIB.ISA_DYNAMIC_VISCOSITY",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_kinematic_viscosity",
-        "QQQQ$",
-        "AEROLIB.ISA_KINEMATIC_VISCOSITY",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_thermal_conductivity",
-        "QQQQ$",
-        "AEROLIB.ISA_THERMAL_CONDUCTIVITY",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_sonic_unit_reynolds_number",
-        "QQQQ$",
-        "AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_isa_pressure_altitude",
-        "QQQ$",
-        "AEROLIB.ISA_PRESSURE_ALTITUDE",
-        "pressure, unit",
-    ),
-    (
-        "xl_geometric_to_geopotential",
-        "QQQ$",
-        "AEROLIB.GEOMETRIC_TO_GEOPOTENTIAL",
-        "altitude, unit",
-    ),
-    (
-        "xl_geopotential_to_geometric",
-        "QQQ$",
-        "AEROLIB.GEOPOTENTIAL_TO_GEOMETRIC",
-        "altitude, unit",
-    ),
-    (
-        "xl_speed_of_sound",
-        "QQQQ$",
-        "AEROLIB.SPEED_OF_SOUND",
-        "temperature, gamma, gas_constant",
-    ),
-    (
-        "xl_mach_from_area_ratio",
-        "QQQQ$",
-        "AEROLIB.MACH_FROM_AREA_RATIO",
-        "ratio, branch, gamma",
-    ),
-    (
-        "xl_isa_reynolds_number",
-        "QQQQQQ$",
-        "AEROLIB.ISA_REYNOLDS_NUMBER",
-        "altitude, mach, length, unit, altitude_type",
-    ),
-    (
-        "xl_isa",
-        "QQQQ$",
-        "AEROLIB.ISA",
-        "altitude, unit, altitude_type",
-    ),
-    (
-        "xl_interp1d",
-        "QQQQQQ$",
-        "AEROLIB.INTERP1D",
-        "x_query, x_data, y_data, method, extrapolation",
-    ),
-    (
-        "xl_interp2d",
-        "QQQQQQQ$",
-        "AEROLIB.INTERP2D",
-        "x, y, x_data, y_data, values, extrapolation",
-    ),
-    (
-        "xl_interp3d",
-        "QQQQQQQQQ$",
-        "AEROLIB.INTERP3D",
-        "x, y, z, x_data, y_data, z_data, values, extrapolation",
-    ),
-    (
-        "xl_interpn",
-        "QQQQQQ$",
-        "AEROLIB.INTERPN",
-        "query_points, grid_axes, axis_lengths, values, extrapolation",
-    ),
-];
-
 #[no_mangle]
 pub extern "system" fn xlAutoOpen() -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
+        if validate_registrations().is_err() {
+            return 0;
+        }
         let reg = Reg::new();
-        for &(symbol, types, name, args) in REGISTRATIONS {
+        for info in REGISTRATIONS {
             if reg
-                .add(symbol, types, name, args, "Aerolib", name, &[])
+                .add(
+                    info.symbol,
+                    info.types,
+                    info.name,
+                    &info.argument_names(),
+                    "Aerolib",
+                    info.description,
+                    &info.argument_help(),
+                )
                 .is_err()
             {
                 return 0;
@@ -781,12 +589,80 @@ mod tests {
         let mut heights = [XLOPER12::from_f64(0.0), XLOPER12::from_f64(90_000.0)];
         let heights = input(&mut heights, 1, 2);
         let missing = XLOPER12::missing();
-        let result = Owned(xl_isa(&heights, &missing, &missing));
+        let result = Owned(xl_isa(&heights, &missing, &missing, &missing));
         let matrix = result.matrix();
         assert_eq!((matrix.rows, matrix.cols), (2, 8));
         assert_eq!(number(&matrix.cells[0]), Ok(288.15));
         assert!((number(&matrix.cells[7]).unwrap() - 23_296_341.566220794).abs() < 1e-5);
         assert!(matrix.cells[8..].iter().all(|v| number(v) == Err(XLERR_NA)));
+    }
+
+    #[test]
+    fn isa_delta_t_optional_arguments_and_spill() {
+        let missing = XLOPER12::missing();
+        let height = XLOPER12::from_f64(10000.0);
+        let positive = XLOPER12::from_f64(15.0);
+        let standard = Owned(xl_isa(&height, &missing, &missing, &missing));
+        for zero in [XLOPER12::nil(), XLOPER12::from_f64(0.0)] {
+            let result = Owned(xl_isa(&height, &missing, &missing, &zero));
+            assert_eq!(
+                result.matrix().numeric().unwrap(),
+                standard.matrix().numeric().unwrap()
+            );
+        }
+        let result = Owned(xl_isa(&height, &missing, &missing, &positive));
+        let matrix = result.matrix();
+        assert_eq!((matrix.rows, matrix.cols), (1, 8));
+        let state = matrix.numeric().unwrap();
+        assert!((state[0] - 238.15).abs() < 1e-12);
+        assert_eq!(state[1], standard.matrix().numeric().unwrap()[1]);
+        assert!((state[7] - 7781963.528507758).abs() < 1e-5);
+        type IsaFn = extern "system" fn(
+            *const XLOPER12,
+            *const XLOPER12,
+            *const XLOPER12,
+            *const XLOPER12,
+        ) -> Return;
+        let scalar_fns: [IsaFn; 8] = [
+            xl_isa_temperature,
+            xl_isa_pressure,
+            xl_isa_density,
+            xl_isa_speed_of_sound,
+            xl_isa_dynamic_viscosity,
+            xl_isa_kinematic_viscosity,
+            xl_isa_thermal_conductivity,
+            xl_isa_sonic_unit_reynolds_number,
+        ];
+        for (function, expected) in scalar_fns.into_iter().zip(&state) {
+            let value = Owned(function(&height, &missing, &missing, &positive));
+            assert_eq!(number(&value.matrix().cells[0]), Ok(*expected));
+        }
+        let re = Owned(xl_isa_reynolds_number(
+            &height,
+            &XLOPER12::from_f64(0.8),
+            &XLOPER12::from_f64(2.0),
+            &missing,
+            &missing,
+            &positive,
+        ));
+        assert!((number(&re.matrix().cells[0]).unwrap() - state[7] * 1.6).abs() < 1e-5);
+
+        let mut heights = [XLOPER12::from_f64(0.0), height];
+        let heights = input(&mut heights, 2, 1);
+        let negative = XLOPER12::from_f64(-230.0);
+        let result = Owned(xl_isa(&heights, &missing, &missing, &negative));
+        let matrix = result.matrix();
+        assert_eq!((matrix.rows, matrix.cols), (2, 8));
+        assert!((number(&matrix.cells[0]).unwrap() - 58.15).abs() < 1e-12);
+        assert!(matrix.cells[8..]
+            .iter()
+            .all(|v| number(v) == Err(XLERR_NUM)));
+        let result = Owned(xl_isa_temperature(&heights, &missing, &missing, &negative));
+        let matrix = result.matrix();
+        assert_eq!((matrix.rows, matrix.cols), (2, 1));
+        assert_eq!(number(&matrix.cells[1]), Err(XLERR_NUM));
+        let result = Owned(xl_isa_temperature(&heights, &missing, &missing, &heights));
+        assert_eq!(number(&result.matrix().cells[0]), Err(XLERR_VALUE));
     }
 
     #[test]
