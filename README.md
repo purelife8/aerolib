@@ -1,193 +1,253 @@
 # aerolib
 
-Scientific and engineering routines for aerodynamics, written in Rust.
+aerolib は、航空宇宙・流体力学を中心とした科学技術計算ライブラリです。
+数値計算のコアは Rust で実装し、同一の計算処理を Excel アドイン（XLL）、Python、WebAssembly（WASM）から利用できます。
 
-## v0.1.0 scientific computing routines
+**現在のバージョン：v0.1.0**
 
-See the [confirmed initial specification](docs/initial-specification.md) for formulas, units, API signatures, errors, and array conventions.
+- [ダウンロード（GitHub Releases）](https://github.com/purelife8/aerolib/releases)
+- [v0.1.0 仕様書（計算式、関数一覧、単位、エラー、配列規約）](docs/initial-specification.md)
+- [変更履歴](docs/releases/v0.1.0.md)
 
-- Isentropic flow, including critical pressure coefficient Cp*.
-- ISO standard atmosphere, ISA temperature offset (ISA + ΔT), and sonic unit Reynolds number Re* [1/m].
-- 1D nearest, linear, natural cubic, PCHIP, Akima and Makima interpolation, and multilinear rectilinear grids (1–16 dimensions).
+## 1. 機能概要
 
-### Example: isentropic pressure ratio
-
-The library calculates the total-to-static pressure ratio for a
-calorically perfect gas undergoing isentropic deceleration:
-
-```math
-\frac{p_0}{p} = \left(1 + \frac{\gamma - 1}{2}M^2\right)^{\gamma/(\gamma-1)}
-```
-
-For Mach 0.8 and gamma 1.4, the expected result is **1.524340009559**.
-The core function is implemented once and shared by all adapters. Python, Excel,
-and JavaScript use 1.4 (the calorically perfect air model) when gamma is omitted.
-An explicit gamma is always validated, even if it is zero. The Rust core retains
-its explicit two-argument signature and exposes the shared `DEFAULT_GAMMA` constant.
-
-| Crate | Purpose |
+| 分野 | 主な機能 |
 | --- | --- |
-| `crates/core` | Pure Rust calculation and tests |
-| `crates/python` | PyO3 Python extension |
-| `crates/excel` | Native Windows x64 XLL (xll-rs) |
-| `crates/wasm` | wasm-bindgen JavaScript adapter and browser demo |
+| 等エントロピー流れ | 全圧比、全温比、全密度比、面積比、動圧、無次元流量、マッハ数の逆算、音速、圧力係数 Cp・音速圧力係数 Cp* |
+| 国際標準大気（ISA） | ISO 2533 に基づく温度・圧力・密度・音速・粘性係数・動粘性係数・熱伝導率、音速基準の単位レイノルズ数 Re*、レイノルズ数、気圧高度・幾何高度換算、ISA 温度偏差 ΔT |
+| 一次元補間 | 最近傍（nearest）、線形（linear）、自然三次スプライン（cubic）、PCHIP（pchip）、秋間（akima）、修正秋間（makima） |
+| 多次元補間 | 直交格子上の双線形・三重線形・N 次元多重線形補間（1～16 次元）、範囲外処理（error、clamp、linear） |
 
-## Rust
+- 計算は倍精度浮動小数点（Rust f64）で行い、基準単位は SI です。
+- Excel、Python、WASM では比熱比を省略すると γ = 1.4 を使用します。
+- ISA の高度範囲はジオポテンシャル高度 −2,000 ～ 80,000 m。高度の単位として m と ft を指定できます。
+- ISA + ΔT は気圧高度を固定して温度を補正し、圧力は標準大気の値を維持します。その他の物性は補正後の温度から計算します。実気象の鉛直分布モデルではありません。
+- Excel は配列のスピル、日本語の関数・引数ヘルプに対応します。Python は NumPy 配列、WASM は一括計算用 API に対応します。
+- 物理的定義域外や非有限値等は明示的なエラーとし、外挿は明示指定しない限り行いません。
 
-Install stable Rust using [rustup](https://rustup.rs/) and run from the repository root:
+例えば、マッハ数 0.8、比熱比 1.4 の等エントロピー全圧比は約 **1.52434000956** です。
 
-```sh
-cargo test -p aerolib-core
-cargo run -p aerolib-core --example pressure_ratio
+## 2. インストール・利用方法
+
+ビルド済みファイルは [v0.1.0 の GitHub Release](https://github.com/purelife8/aerolib/releases/tag/v0.1.0) からダウンロードします。
+ソースコードも GitHub Release の Source code（zip / tar.gz）から取得できます。
+
+| 配布ファイル | 対応環境 |
+| --- | --- |
+| `aerolib-v0.1.0-xll-windows-x64.zip` | Windows、64 ビット版 Excel（動的配列対応の Microsoft 365 / Excel 2021 以降） |
+| `aerolib-0.1.0-cp314-cp314-win_amd64.whl` | Windows x64、CPython 3.14 |
+| `aerolib-0.1.0-cp314-cp314-manylinux_2_34_x86_64.whl` | Linux x86-64（glibc 2.34 以降）、CPython 3.14 |
+| `aerolib-v0.1.0-wasm-web.zip` | WASM 対応のウェブブラウザ |
+| Source code | Rust ソースコード（各インターフェースのビルド用） |
+| `THIRD_PARTY_NOTICES.txt` | CI で取得した Rust 依存ライブラリのライセンス情報・通知文 |
+| `SHA256SUMS.txt` | 配布ファイルの SHA-256 チェックサム |
+
+Python wheel は v0.1.0 では通常の CPython 3.14 用のみを提供します。ほかの Python バージョンや OS ではソースからビルドしてください。PyPI、crates.io、npm、conda チャネルへの公開は行っていません。
+
+### 2.1 Excel（Windows x64）
+
+#### XLL の登録
+
+1. Excel 用 ZIP を任意のフォルダに展開します。
+2. Excel の **ファイル → オプション → アドイン** を開きます。
+3. 画面下部の「管理」で「Excel アドイン」を選び、「設定」をクリックします。
+4. 「参照」から展開した `aerolib.xll` を選び、登録します。
+5. セルに `=AEROLIB.PRESSURE_RATIO(0.8)` と入力し、約 1.52434 が返ることを確認します。
+
+XLL を利用するだけであれば Rust や Python のインストールは不要です。ダウンロードした XLL が Excel にブロックされる場合は、配布元とチェックサムを確認のうえ、Windows のファイルのプロパティから当該ファイルのブロック解除が許可されているか確認してください。組織のセキュリティポリシーに従い、Excel のセキュリティ設定を一律に無効化しないでください。
+
+#### 関数・引数ヘルプ
+
+すべての 36 関数に日本語の説明が登録されています。数式入力時に関数名の直後で Ctrl+A を押すか、数式バーの fx ボタンから「関数の引数」ダイアログを開くと、引数の単位・既定値等を確認できます。
+
+数式入力中の IntelliSense（ツールチップ）を利用する場合は、次の手順を追加します。
+
+1. [Excel-DNA IntelliSense の公式リリース](https://github.com/Excel-DNA/IntelliSense/releases)から **`ExcelDna.IntelliSense64.xll`** を入手します。通常の `ExcelDna64.xll` とは異なります。
+2. `aerolib.xll` と `aerolib.IntelliSense.xml` を同じフォルダに置きます。
+3. `ExcelDna.IntelliSense64.xll` も Excel アドインとして登録し、Excel を再起動します。
+
+```text
+AddIns/
+├── aerolib.xll
+├── aerolib.IntelliSense.xml
+└── ExcelDna.IntelliSense64.xll  # 任意。別途入手
 ```
 
-The existing Rust ISA functions remain available. For an offset in kelvins at
-fixed reference pressure altitude, use
-`atmosphere::isa_with_delta_t(10000.0, atmosphere::AltitudeType::Geopotential, 15.0)`.
-The single-property and Reynolds-number functions have corresponding
-`*_with_delta_t` variants.
+XML 自体を Excel に登録する必要はありません。XLL と XML のベース名を一致させてください。
+Excel-DNA IntelliSense は任意の外部アドインであり、aerolib の計算や標準の引数ダイアログには不要です。
 
-## Python (Linux or Windows)
+#### 使用例
 
-Install stable Rust, Python 3.10 or newer, and the platform's native linker
-(MSVC C++ build tools on Windows). The following commands assume an activated
-virtual environment or conda environment:
-
-```sh
-python -m pip install maturin
-cd crates/python
-maturin develop --release
-python -c "import aerolib; print(aerolib.pressure_ratio(0.8))"
-python tests/smoke.py
+```excel
+=AEROLIB.PRESSURE_RATIO(0.8)
+=AEROLIB.CRITICAL_PRESSURE_COEFFICIENT(0.8)
+=AEROLIB.ISA(10000)
+=AEROLIB.ISA(10000,,,15)
+=AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER(10000)
+=AEROLIB.ISA_REYNOLDS_NUMBER(10000,0.8,2,,,15)
+=AEROLIB.INTERP1D(E2:E101,$A$2:$A$11,$B$2:$B$11,"akima")
 ```
 
-To build a wheel instead of installing into the development environment,
-run `maturin build --release` in the same directory. Install the generated wheel
-from `target/wheels` using pip.
+- `ISA(10000,,,15)` は高度 10,000 m で ISA + 15 K の物性を計算します。
+- ISA 全状態は温度 [K]、圧力 [Pa]、密度 [kg/m³]、音速 [m/s]、粘性係数 [Pa·s]、動粘性係数 [m²/s]、熱伝導率 [W/(m·K)]、Re* [1/m] の順で 8 列にスピルします。
+- `=AEROLIB.ISA(A2:A11,,,15)` のように高度範囲を指定すると N 行 × 8 列に展開します。スピル先は空欄にしておきます。
+- 一次元補間の結果はクエリ範囲と同じ形状です。二次元補間の値表は「行 = y、列 = x」とし、三次元では z 層を縦に連結します。詳細は[仕様書](docs/initial-specification.md)を参照してください。
 
-Both `pressure_ratio(0.8)` and `pressure_ratio(0.8, gamma=1.4)` return the
-same value. `gamma=None` also uses the default. Other specific heat ratios are
-supported by passing them explicitly.
+### 2.2 Python（Windows / Linux）
 
-Invalid Mach/gamma values raise `ValueError`; a non-finite result raises
-`OverflowError`. NumPy is installed as a Python package dependency.
-Examples:
+利用する Python 3.14 環境（venv、conda 等）を有効化し、ダウンロードした wheel をインストールします。NumPy は pip が依存パッケージとしてインストールします。
+
+Windows：
+
+```powershell
+python -m pip install .\aerolib-0.1.0-cp314-cp314-win_amd64.whl
+```
+
+Linux：
+
+```bash
+python -m pip install ./aerolib-0.1.0-cp314-cp314-manylinux_2_34_x86_64.whl
+```
 
 ```python
 import aerolib
 import numpy as np
 
-cp_star = aerolib.critical_pressure_coefficient(np.arange(0.6, 1.01, 0.05))
-state = aerolib.isa(10000)
+# 等エントロピー流れ
+print(aerolib.pressure_ratio(0.8))
+print(aerolib.critical_pressure_coefficient(np.arange(0.6, 1.01, 0.05)))
+
+# ISA + 15 K
+state = aerolib.isa(10000, delta_t=15.0)
+print(state.temperature)  # 238.15 K
 print(state.sonic_unit_reynolds_number)
-print(aerolib.isa([0, 5000, 10000]))  # N x 8
-print(aerolib.isa(10000, delta_t=15.0))  # ISA + 15 K
-print(aerolib.isa_reynolds_number(10000, 0.8, 2, delta_t=-15.0))
-x = [0, 1, 2, 3, 4]
-y = [0, 2, 1, 4, 3]
-f = aerolib.Interpolator1D(x, y, method="akima")
+print(aerolib.isa([0, 5000, 10000], delta_t=15.0))  # (3, 8) ndarray
+
+# 一次元秋間補間（補間器を繰り返し利用可能）
+f = aerolib.Interpolator1D([0, 1, 2, 3, 4], [0, 2, 1, 4, 3], method="akima")
 print(f([0.5, 1.5, 2.5]))
 ```
 
-## Excel (Windows x64)
+単一値の計算は float（ISA 全状態は AtmosphereState）、配列計算は NumPy ndarray を返します。入力値が不正な場合は例外が発生します。
 
-Install 64-bit Rust with the MSVC toolchain and Visual Studio C++ build tools.
-The adapter uses [xll-rs](https://crates.io/crates/xll-rs) for Excel registration, array returns and ABI handling, with explicit Q-type registration to support mixed cell values and errors. No Python runtime is needed.
-From the repository root, in PowerShell:
+### 2.3 WebAssembly（ブラウザ）
+
+1. WASM 用 ZIP を展開します。
+2. 展開した `index.html` と `pkg/` のあるディレクトリで、Python の HTTP サーバーを起動します。
+
+```bash
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+3. ブラウザで [http://127.0.0.1:8080/](http://127.0.0.1:8080/) を開きます。
+
+等エントロピー流れ、ISA、一次元補間のデモが表示されます。数値計算はブラウザ内で実行され、HTTP サーバーはファイル配信のみを行います。`index.html` のダブルクリック（file://）ではモジュールの読み込みが失敗するため、HTTP(S) を使用してください。
+
+JavaScript からも直接利用できます（同じディレクトリの HTML に記述する例）。
+
+```html
+<script type="module">
+  import init, { pressure_ratio, isa, interp1d_batch } from "./pkg/aerolib_wasm.js";
+  await init();
+
+  console.log(pressure_ratio(0.8));
+  console.log(isa(10000, undefined, undefined, 15));
+  console.log(interp1d_batch([0.5, 1.5], [0, 1, 2], [0, 2, 1]));
+</script>
+```
+
+### 2.4 Rust
+
+Rust プロジェクトからコアを使う場合は、利用側の `Cargo.toml` に Git 依存を追加します。
+
+```toml
+[dependencies]
+aerolib-core = { git = "https://github.com/purelife8/aerolib.git", tag = "v0.1.0" }
+```
+
+```rust
+use aerolib_core::{atmosphere, isentropic};
+
+fn main() -> aerolib_core::Result<()> {
+    println!("{}", isentropic::pressure_ratio(0.8, 1.4)?);
+    let state = atmosphere::isa_with_delta_t(
+        10000.0,
+        atmosphere::AltitudeType::Geopotential,
+        15.0,
+    )?;
+    println!("{}", state.temperature);
+    Ok(())
+}
+```
+
+Rust コアの比熱比などの引数は明示的に指定します。
+
+## 3. ソースからのビルド方法
+
+### 3.1 共通準備
+
+[Rust（rustup）](https://rustup.rs/) で stable ツールチェーンをインストールします。
+Windows では MSVC ツールチェーンと Visual Studio C++ Build Tools、Linux ではネイティブリンカー等のビルド環境が必要です。
+
+```bash
+git clone --branch v0.1.0 https://github.com/purelife8/aerolib.git
+cd aerolib
+rustup update stable
+```
+
+以下、特に断りがない限りリポジトリルートから実行します。
+
+### 3.2 Rust コア
+
+```bash
+cargo build --release -p aerolib-core
+cargo test -p aerolib-core
+cargo run -p aerolib-core --example pressure_ratio
+```
+
+### 3.3 Excel XLL
+
+Windows x64 の PowerShell で実行します。
 
 ```powershell
+rustup target add x86_64-pc-windows-msvc
+cargo test -p aerolib-excel --target x86_64-pc-windows-msvc
 cargo build --release -p aerolib-excel --lib --target x86_64-pc-windows-msvc
 Copy-Item target/x86_64-pc-windows-msvc/release/aerolib_excel.dll target/x86_64-pc-windows-msvc/release/aerolib.xll
 cargo run --release -p aerolib-excel --bin generate-intellisense --target x86_64-pc-windows-msvc -- target/x86_64-pc-windows-msvc/release/aerolib.IntelliSense.xml
 ```
 
-In 64-bit desktop Excel, select File > Options > Add-ins > Manage Excel Add-ins >
-Go > Browse, then select the generated `aerolib.xll`. This loads the registered
-native add-in. Follow your organization's policies for loading trusted add-ins.
+生成物は `target/x86_64-pc-windows-msvc/release/` にある `aerolib.xll` と `aerolib.IntelliSense.xml` です。2.1 の手順で Excel に登録します。
 
-In a cell enter:
+XLL の関数説明と XML の生成に使うメタデータは `crates/excel/src/function_help.rs` に一元管理されています。XML の生成だけであれば Linux でも実行できます。
 
-```excel
-=AEROLIB.PRESSURE_RATIO(0.8)
-=AEROLIB.PRESSURE_RATIO(0.8,1.4)
-=AEROLIB.PRESSURE_RATIO(0.8,1.67)
-```
-
-The first two formulas return 1.524340009559. The third uses the specified
-value 1.67. The second argument is optional; explicitly invalid numeric inputs
-(such as 0 or 1 for gamma) return `#NUM!`.
-
-Dynamic-array Excel (Microsoft 365 / Excel 2021 or newer) supports spilling
-query ranges directly. Examples:
-
-```excel
-=AEROLIB.CRITICAL_PRESSURE_COEFFICIENT(A2:A21)
-=AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER(A2:A21)
-=AEROLIB.ISA(A2:A21)
-=AEROLIB.ISA(A2:A21,,,15)
-=AEROLIB.ISA_SONIC_UNIT_REYNOLDS_NUMBER(10000,,,-15)
-=AEROLIB.ISA_REYNOLDS_NUMBER(10000,0.8,2,,,15)
-=AEROLIB.INTERP1D(E2#,A2:A11,B2:B11,"akima")
-=AEROLIB.INTERP2D(F1:J1,E2:E6,B1:D1,A2:A4,B2:D4)
-```
-
-The ISA state spills eight columns. For 2D values use rows y and columns x.
-3D values stack z layers vertically, and INTERPN uses one column per axis with
-explicit lengths and x-fastest flattened values. Invalid query cells produce
-individual Excel errors. Structural errors invalidate the entire function.
-Windows CI exercises XLOPER12 ABI wrappers and memory cleanup; actual Excel
-registration, recalculation and spill behavior require a manual GUI test.
-
-### Function help and optional in-cell IntelliSense
-
-All 36 XLL functions register Japanese function and argument descriptions with
-Excel's Function Arguments dialog. Type the function name (for example
-`=AEROLIB.ISA`) and press Ctrl+A, or select it from Insert Function (fx).
-Descriptions include units, valid options, defaults and array layouts.
-
-For tooltips while editing a formula, optionally install the separate
-[Excel-DNA IntelliSense](https://github.com/Excel-DNA/IntelliSense/releases)
-64-bit add-in (`ExcelDna.IntelliSense64.xll`), following your organization's
-add-in security policies. Keep the generated XML beside aerolib's XLL:
-
-```text
-aerolib-xll-windows-x64/
-  aerolib.xll
-  aerolib.IntelliSense.xml
-```
-
-Both files are included in the Windows XLL CI artifact. Load the IntelliSense
-add-in and aerolib in Excel; type `=AEROLIB.ISA(` to see the argument help
-(the XML marks optional arguments using square brackets). The separate
-IntelliSense add-in is not bundled or required for numerical calculations
-or the standard Function Arguments dialog. Keep the XML basename identical
-to the XLL basename, even if you rename the XLL.
-
-The [official IntelliSense usage instructions](https://github.com/Excel-DNA/IntelliSense/wiki/Usage-Instructions)
-describe this external XML format. The standalone Rust generator and XLL
-registration use a single metadata table, `crates/excel/src/function_help.rs`.
-The generator also works on Linux, without Excel or the Windows toolchain:
-
-```sh
+```bash
 cargo run -p aerolib-excel --bin generate-intellisense -- aerolib.IntelliSense.xml
 ```
 
-### ISA temperature offset
+### 3.4 Python wheel
 
-The ISA state and all eight single-property functions take optional trailing
-arguments `unit="m", altitude_type="geopotential", delta_t=0.0`. For Reynolds
-number these follow `altitude, mach, length=1.0`. A positive or negative
-`delta_t` in K shifts the temperature at the same ISA reference pressure
-altitude: pressure stays unchanged and all other properties are recomputed.
-It is not a hydrostatic non-standard-atmosphere model. For batches, a scalar
-offset applies to every query. The pressure-altitude and geometric conversion
-functions are unchanged. The corrected absolute temperature must be positive.
+Python 3.10 以降が必要です（CI のビルド・テスト対象は CPython 3.14）。目的の Python 環境を有効化して実行します。
 
-## WASM (browser)
+```bash
+python -m pip install "maturin>=1.9,<2"
+cd crates/python
+maturin build --release --out dist
+```
 
-Install stable Rust and [wasm-pack](https://github.com/wasm-bindgen/wasm-pack):
+`crates/python/dist/` に出力された環境に合う wheel を pip でインストールします。
+開発時は有効な venv / conda 環境内で `maturin develop --release` を実行することもできます。
 
-```sh
+動作確認：
+
+```bash
+python -c "import aerolib; print(aerolib.pressure_ratio(0.8))"
+python tests/smoke.py
+```
+
+### 3.5 WASM
+
+```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack --locked
 cd crates/wasm
@@ -195,31 +255,34 @@ wasm-pack build --target web --out-dir pkg
 python -m http.server 8080 --bind 127.0.0.1
 ```
 
-Open http://127.0.0.1:8080 in a browser. The HTML demo includes isentropic flow, ISA and interpolation; it executes the compiled
-Rust functions locally in the browser, not on the HTTP server. Leave the gamma
-field empty to use 1.4 and the ISA offset field empty to use 0 K. JavaScript may call `pressure_ratio(0.8)` or
-`pressure_ratio(0.8, 1.4)`.
+ブラウザ用配布物は `crates/wasm/index.html` と `crates/wasm/pkg/` です。Node.js 22 でスモークテストする場合は `crates/wasm/` で次を実行します。
 
-JavaScript also exposes `*_batch` functions returning Float64Array. Scalar
-ISA returns an object, `isa_batch` returns an N×8 flattened array; coordinate
-tuples for multi-input batch functions are passed consecutively.
-For a temperature offset, use `isa(10000, undefined, undefined, 15)` or
-`isa_batch([0, 10000], "m", "geopotential", 15)`.
-For example: `interp1d_batch([0.5,1.5], [0,1,2], [0,2,1])`.
-
-For a Node.js smoke test:
-
-```sh
+```bash
 wasm-pack build --target nodejs --out-dir pkg-node
 node tests/smoke.cjs
 ```
 
-## Build artifacts
+## 4. リポジトリ構成
 
-The GitHub Actions workflow checks the Rust core and builds/tests Python wheels
-and a WASM module. It also builds the 64-bit Windows Excel add-in and its IntelliSense XML. Download
-artifacts from a completed Actions run; installing into Excel is a manual test.
+| ディレクトリ | 内容 |
+| --- | --- |
+| `crates/core/` | 純粋な Rust 数値計算コア、単体テスト・回帰テスト |
+| `crates/excel/` | Windows x64 XLL、スピル、関数登録、IntelliSense XML 生成 |
+| `crates/python/` | PyO3 / maturin による Python バインディング |
+| `crates/wasm/` | wasm-bindgen による WASM バインディング、ブラウザデモ |
+| `docs/` | 仕様書・変更履歴 |
+| `.github/workflows/` | CI・リリース成果物のビルド |
 
-This is an initial implementation under development, not a production release. Nothing is published
-to PyPI, crates.io, npm, or conda repositories. The initial XLL dependency
-choice is provisional and should be evaluated before production deployment.
+## 5. テストとリリース
+
+GitHub Actions では Rust のフォーマット・Clippy・回帰テスト、Windows x64 XLL の ABI テスト、XML の生成・検証、Python wheel のインストールとスモークテスト、WASM のビルドと Node.js テストを実施しています。Excel の実機でのアドイン登録・引数ヘルプ・スピルは手動確認します。
+
+リリースを作成する際は、バージョンが一致した状態で main ブランチの GitHub Actions「Aerolib CI」を手動実行し、`release_tag` に対象バージョン（例：`v0.1.0`）を指定します。全ジョブが成功した場合のみ、検証済みの ZIP・wheel・チェックサムを GitHub Release として公開します。空欄での実行は通常の CI のみです。
+
+詳細な計算式や API の利用条件は[仕様書](docs/initial-specification.md)を参照してください。初期版のため適用範囲や入力条件を確認して利用してください。
+
+## 6. ライセンス
+
+aerolib のソースコードは [MIT License](LICENSE) で提供します。
+外部依存ライブラリにはそれぞれのライセンスが適用されます。
+Excel-DNA IntelliSense は別プロジェクトであり、本リリースには同梱していません。
